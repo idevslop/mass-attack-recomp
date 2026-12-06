@@ -770,6 +770,72 @@ def apply_letterbox_patch(framework: Path) -> None:
     print("painted the letterbox background black")
 
 
+ACHIEVEMENTS_MARKER = "# KMA Recomp Achievements"
+
+
+def apply_achievements_patch(framework: Path) -> None:
+    """Build the Recomp Achievements SDK into the runner and hook vblank."""
+    src = framework / "runner" / "src"
+    if not src.is_dir():
+        return
+    patches = ROOT / "patches" / "ndsrecomp"
+    for name in ("kma_achievements.cpp", "kma_achievements.h"):
+        source = patches / name
+        if source.is_file():
+            shutil.copy2(source, src / name)
+
+    # The runner CMake looks for the SDK beside the framework. A source build
+    # has it there already; a staged work/framework needs a copy.
+    sdk = framework.parent / "rl_achievements"
+    if not (sdk / "CMakeLists.txt").is_file():
+        source = ROOT / "third_party" / "rl_achievements"
+        if source.is_dir():
+            shutil.copytree(source, sdk, dirs_exist_ok=True)
+
+    cmake = framework / "runner" / "CMakeLists.txt"
+    if cmake.is_file():
+        text = cmake.read_text(encoding="utf-8", errors="ignore")
+        if ACHIEVEMENTS_MARKER not in text:
+            text += f"""
+
+{ACHIEVEMENTS_MARKER}
+set(KMA_RL_ACH_DIR "${{CMAKE_CURRENT_SOURCE_DIR}}/../../rl_achievements")
+if(EXISTS "${{KMA_RL_ACH_DIR}}/CMakeLists.txt")
+  add_subdirectory("${{KMA_RL_ACH_DIR}}" "${{CMAKE_CURRENT_BINARY_DIR}}/rl_achievements")
+  target_sources(nds_runner PRIVATE src/kma_achievements.cpp)
+  target_link_libraries(nds_runner PRIVATE rl_achievements)
+  target_include_directories(nds_runner PRIVATE "${{KMA_RL_ACH_DIR}}/include")
+endif()
+"""
+            cmake.write_text(text, encoding="utf-8")
+            print("added Recomp Achievements SDK to the runner")
+
+    io_source = src / "io.cpp"
+    if io_source.is_file():
+        text = io_source.read_text(encoding="utf-8", errors="ignore")
+        changed = False
+        if '#include "kma_achievements.h"' not in text:
+            anchor = '#include "io.h"'
+            if anchor in text:
+                text = text.replace(
+                    anchor,
+                    anchor + '\n#include "kma_achievements.h"',
+                    1,
+                )
+                changed = True
+        old = "++g_counts.vblank9;"
+        if old in text and "kma_achievements_frame();" not in text:
+            text = text.replace(
+                old,
+                old + "\n    kma_achievements_frame();",
+                1,
+            )
+            changed = True
+        if changed:
+            io_source.write_text(text, encoding="utf-8")
+            print("hooked Recomp Achievements into vblank")
+
+
 def apply_recomp_ui_patch(ui: Path) -> None:
     """Add the launcher-matching monochrome theme to recomp-ui."""
     theme = ui / "src" / "common" / "launcher_theme.h"
@@ -1061,6 +1127,7 @@ def main(argv: list[str] | None = None) -> int:
     apply_window_branding_patch(framework)
     apply_window_scale_patch(framework)
     apply_letterbox_patch(framework)
+    apply_achievements_patch(framework)
     build_dir = work / "runner"
     configure = [
         "cmake",

@@ -299,6 +299,8 @@ developer tools are documented in [docs/BUILDING.md](docs/BUILDING.md).
   path.
 - Python (PSF license) and TinyCC (LGPL-2.1) for the optional Windows runtime
   shard compiler. Their license texts ship in `overlay_toolchain/LICENSES`.
+- The Recomp Achievements SDK (Recomp Achievements License 1.0) and rcheevos
+  (MIT) for the optional RecompLauncher achievement events.
 - HAL Laboratory and Nintendo for the original game.
 
 ## Legal

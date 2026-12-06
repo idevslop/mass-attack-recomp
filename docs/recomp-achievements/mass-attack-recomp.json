@@ -1,0 +1,255 @@
+{
+  "format": 1,
+  "game": "mass-attack-recomp",
+  "source": "events",
+  "console": "gba",
+  "versions": ">=0.0.19",
+  "achievements": [
+    {
+      "id": 1,
+      "title": "10-Kirby Master",
+      "description": "Clear Green Grounds 8 with ten Kirbys, without the shortcut.",
+      "points": 50,
+      "event": "checklist_01"
+    },
+    {
+      "id": 2,
+      "title": "Fruit Gatherer",
+      "description": "Collect every fruit in Green Grounds 3, then clear the stage.",
+      "points": 10,
+      "event": "checklist_02"
+    },
+    {
+      "id": 3,
+      "title": "Beanbon Basher",
+      "description": "Defeat 50 Beanbons, then clear a stage after the 50th defeat.",
+      "points": 25,
+      "event": "checklist_03"
+    },
+    {
+      "id": 4,
+      "title": "10-Kirby First Timer",
+      "description": "Clear a stage with ten Kirbys.",
+      "points": 25,
+      "event": "checklist_04"
+    },
+    {
+      "id": 5,
+      "title": "Gold Grappler",
+      "description": "Defeat the Gold Beanbon in Green Grounds 4, then clear that stage.",
+      "points": 25,
+      "event": "checklist_05"
+    },
+    {
+      "id": 6,
+      "title": "Gold-Star Starter",
+      "description": "Earn your first gold star.",
+      "points": 5,
+      "event": "checklist_06"
+    },
+    {
+      "id": 7,
+      "title": "Jumbo Newbie",
+      "description": "Eat Jumbo Candy for the first time, then clear the stage.",
+      "points": 5,
+      "event": "checklist_07"
+    },
+    {
+      "id": 8,
+      "title": "Fruit Shaker",
+      "description": "Collect every fruit in Dedede Resort 11, then clear the stage.",
+      "points": 10,
+      "event": "checklist_08"
+    },
+    {
+      "id": 9,
+      "title": "Canyon Master",
+      "description": "Defeat the Sandy Canyon boss with ten Kirbys.",
+      "points": 50,
+      "event": "checklist_09"
+    },
+    {
+      "id": 10,
+      "title": "Grounds Master",
+      "description": "Defeat the Green Grounds boss with ten Kirbys.",
+      "points": 25,
+      "event": "checklist_10"
+    },
+    {
+      "id": 11,
+      "title": "Fruit Blocker",
+      "description": "Break the fruit block in Sandy Canyon 7, then clear the stage.",
+      "points": 25,
+      "event": "checklist_11"
+    },
+    {
+      "id": 12,
+      "title": "Panel Whacker",
+      "description": "Hit every goal panel in Green Grounds 7 without a wrong hit.",
+      "points": 25,
+      "event": "checklist_12"
+    },
+    {
+      "id": 13,
+      "title": "Balloon Master",
+      "description": "Collect every ? in Sandy Canyon 5 while floating, then clear.",
+      "points": 25,
+      "event": "checklist_13"
+    },
+    {
+      "id": 14,
+      "title": "Skully Evader",
+      "description": "Open the skull chest without being caught, then clear the stage.",
+      "points": 25,
+      "event": "checklist_14"
+    },
+    {
+      "id": 15,
+      "title": "One-on-One Victor",
+      "description": "Defeat the Dedede Resort boss with one Kirby.",
+      "points": 50,
+      "event": "checklist_15"
+    },
+    {
+      "id": 16,
+      "title": "Bronze Avoider",
+      "description": "Earn at least a silver star in every stage.",
+      "points": 50,
+      "event": "checklist_16"
+    },
+    {
+      "id": 17,
+      "title": "Fruit Stocker",
+      "description": "Collect every fruit in Dedede Resort 9, then clear the stage.",
+      "points": 25,
+      "event": "checklist_17"
+    },
+    {
+      "id": 18,
+      "title": "Star Shopper",
+      "description": "Collect every fruit on the Dedede Resort 3 star slide, then clear.",
+      "points": 25,
+      "event": "checklist_18"
+    },
+    {
+      "id": 19,
+      "title": "Catch Master",
+      "description": "Catch every non-bomb bubble in Dedede Resort 1, then clear.",
+      "points": 25,
+      "event": "checklist_19"
+    },
+    {
+      "id": 20,
+      "title": "Panel Sniper",
+      "description": "Collect every fruit from the panels and Soarars in Dedede Resort 4.",
+      "points": 25,
+      "event": "checklist_20"
+    },
+    {
+      "id": 21,
+      "title": "Pinball Dominator",
+      "description": "Put a Kirby in every pocket in the Dedede Resort 2 pinball game.",
+      "points": 25,
+      "event": "checklist_21"
+    },
+    {
+      "id": 22,
+      "title": "Piggy Takedown",
+      "description": "Defeat the Volcano Valley boss with ten Kirbys.",
+      "points": 50,
+      "event": "checklist_22"
+    },
+    {
+      "id": 23,
+      "title": "Burn-Free Kirby",
+      "description": "Clear Volcano Valley 1 without getting burned or using the shortcut.",
+      "points": 25,
+      "event": "checklist_23"
+    },
+    {
+      "id": 24,
+      "title": "Safe Driver",
+      "description": "Clear Volcano Valley 2 with the tank intact and without the shortcut.",
+      "points": 25,
+      "event": "checklist_24"
+    },
+    {
+      "id": 25,
+      "title": "Volcano Survivor",
+      "description": "Clear Volcano Valley 9 with ten Kirbys and without the shortcut.",
+      "points": 25,
+      "event": "checklist_25"
+    },
+    {
+      "id": 26,
+      "title": "Superb Torcher",
+      "description": "Light every candle in Volcano Valley 6, then clear the stage.",
+      "points": 25,
+      "event": "checklist_26"
+    },
+    {
+      "id": 27,
+      "title": "Forward Mover",
+      "description": "Evade every Banishback in Volcano Valley 4, without the shortcut.",
+      "points": 25,
+      "event": "checklist_27"
+    },
+    {
+      "id": 28,
+      "title": "Spaceship Assembler",
+      "description": "Recover the blueprint in Volcano Valley 10 without taking damage.",
+      "points": 25,
+      "event": "checklist_28"
+    },
+    {
+      "id": 29,
+      "title": "Gold Thrasher",
+      "description": "Defeat the Gold Waddle Dee, then clear that stage.",
+      "points": 25,
+      "event": "checklist_29"
+    },
+    {
+      "id": 30,
+      "title": "Shortcut Scout",
+      "description": "Find 30 hidden shortcut doors, then clear a stage.",
+      "points": 10,
+      "event": "checklist_30"
+    },
+    {
+      "id": 31,
+      "title": "Jumbo Rampager",
+      "description": "Defeat 10 enemies after eating Jumbo Candy, then clear the stage.",
+      "points": 10,
+      "event": "checklist_31"
+    },
+    {
+      "id": 32,
+      "title": "Stage Sweeper",
+      "description": "Clear every stage.",
+      "points": 50,
+      "event": "checklist_32"
+    },
+    {
+      "id": 33,
+      "title": "Ultimate-Boss Master",
+      "description": "Defeat the final island's ultimate boss with ten Kirbys.",
+      "points": 50,
+      "event": "checklist_33",
+      "type": "win"
+    },
+    {
+      "id": 34,
+      "title": "Gold-Star Champion",
+      "description": "Earn a gold star in every stage.",
+      "points": 50,
+      "event": "checklist_34"
+    },
+    {
+      "id": 35,
+      "title": "Medal Master",
+      "description": "Collect every medal.",
+      "points": 50,
+      "event": "checklist_35"
+    }
+  ]
+}

@@ -96,5 +96,51 @@ class LetterboxPatchTests(unittest.TestCase):
             )
 
 
+class AchievementsPatchTests(unittest.TestCase):
+    def test_sdk_and_vblank_hook_are_added_once(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            framework = Path(folder)
+            src = framework / "runner" / "src"
+            src.mkdir(parents=True)
+            cmake = framework / "runner" / "CMakeLists.txt"
+            cmake.write_text(
+                "add_executable(nds_runner main.cpp)\n", encoding="utf-8"
+            )
+            io_source = src / "io.cpp"
+            io_source.write_text(
+                '#include "io.h"\nvoid tick() { ++g_counts.vblank9; }\n',
+                encoding="utf-8",
+            )
+            build_runner.apply_achievements_patch(framework)
+            text = cmake.read_text(encoding="utf-8")
+            self.assertEqual(
+                text.count(build_runner.ACHIEVEMENTS_MARKER), 1
+            )
+            self.assertIn("rl_achievements", text)
+            io_text = io_source.read_text(encoding="utf-8")
+            self.assertEqual(
+                io_text.count('#include "kma_achievements.h"'), 1
+            )
+            self.assertEqual(
+                io_text.count("kma_achievements_frame();"), 1
+            )
+            self.assertTrue((src / "kma_achievements.cpp").is_file())
+            self.assertTrue((src / "kma_achievements.h").is_file())
+            # Re-running must not add a second target block or vblank call.
+            build_runner.apply_achievements_patch(framework)
+            self.assertEqual(
+                io_source.read_text(encoding="utf-8").count(
+                    "kma_achievements_frame();"
+                ),
+                1,
+            )
+            self.assertEqual(
+                cmake.read_text(encoding="utf-8").count(
+                    build_runner.ACHIEVEMENTS_MARKER
+                ),
+                1,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

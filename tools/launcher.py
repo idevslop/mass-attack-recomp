@@ -81,7 +81,7 @@ EUROPE_ROM_MESSAGE = (
 # Codegen version: bump ONLY when the generated banks, the runner, the
 # recompiler, or the seed/decoder logic changes. UI-only launcher releases keep
 # this value so they do not force a rebuild.
-LAUNCHER_VERSION = "0.2.7"
+LAUNCHER_VERSION = "0.2.8"
 # Files whose contents change the generated code. Frozen builds cover these with
 # LAUNCHER_VERSION; source runs hash them directly.
 CODEGEN_SOURCE_FILES = (

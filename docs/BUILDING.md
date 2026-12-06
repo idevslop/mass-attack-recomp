@@ -259,7 +259,7 @@ development packages; Windows needs Inno Setup and the LLVM-MinGW fetch. Use
 - Bump `LAUNCHER_VERSION` in `tools/launcher.py` **only** when the generated
   banks, the runner, the recompiler, or the seed/decoder logic changes. UI-only
   releases keep the value so players are not forced to rebuild. Current codegen
-  version: `0.2.7`.
+  version: `0.2.8`.
 - On Windows, run `python tools/build_overlay_toolchain.py` before
   `tools/package_release.py`. The installer ships `overlay_toolchain/`; the
   launcher stages it beside the runner and passes `--live-overlay-*`. Linux and
@@ -330,6 +330,7 @@ tracking. They are not part of the player-facing README.
 | `tools/build_overlay_toolchain.py` | Stages portable Python + TCC + recompiler for runtime shards (Windows) |
 | `tools/build_installer.py` | Builds the Windows `.exe`, Linux `.run` and macOS `.pkg` installers plus the portable RecompLauncher archives |
 | `tools/release_notes.py` | Builds the installer download table for release notes |
+| `tools/make_rla_list.py` | Builds the Recomp Achievements events list from the Checklist |
 | `tools/build_local_release.py` | One-command current-host release + installer build |
 | `tools/package_release.py` | Portable release folder with toolchain and sources |
 | `tools/fetch_toolchain.py` | Pinned LLVM-MinGW download for release packaging |
