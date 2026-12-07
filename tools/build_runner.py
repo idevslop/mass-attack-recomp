@@ -805,10 +805,82 @@ if(EXISTS "${{KMA_RL_ACH_DIR}}/CMakeLists.txt")
   target_sources(nds_runner PRIVATE src/kma_achievements.cpp)
   target_link_libraries(nds_runner PRIVATE rl_achievements)
   target_include_directories(nds_runner PRIVATE "${{KMA_RL_ACH_DIR}}/include")
+  target_compile_definitions(nds_runner PRIVATE KMA_ACHIEVEMENTS=1)
 endif()
 """
             cmake.write_text(text, encoding="utf-8")
             print("added Recomp Achievements SDK to the runner")
+
+    # A backup-chip data read is the save-file load signal. Without it a save
+    # switch from a fresh file to a partial file can look like simultaneous
+    # live unlocks, while legitimate multi-task completions must still fire.
+    backup_header = src / "cart_backup.h"
+    backup_source = src / "cart_backup.cpp"
+    if backup_header.is_file() and backup_source.is_file():
+        header_text = backup_header.read_text(encoding="utf-8", errors="ignore")
+        backup_text = backup_source.read_text(encoding="utf-8", errors="ignore")
+        changed = False
+        if "nds_cart_backup_read_serial" not in header_text:
+            anchor = (
+                "uint8_t nds_cart_backup_spi_write(NdsCartBackup& chip, "
+                "uint8_t value,\n"
+                "                                  uint32_t pos, bool last);"
+            )
+            if anchor in header_text:
+                header_text = header_text.replace(
+                    anchor,
+                    anchor
+                    + "\n\n// Host-side count of backup-chip data-read commands.\n"
+                    "uint64_t nds_cart_backup_read_serial();",
+                    1,
+                )
+                changed = True
+        if "g_backup_read_serial = 0" not in backup_text:
+            namespace_anchor = "}  // namespace\n"
+            if namespace_anchor in backup_text:
+                backup_text = backup_text.replace(
+                    namespace_anchor,
+                    "// Count data-read commands so the achievement watcher can\n"
+                    "// tell a save-file load from live play.\n"
+                    "uint64_t g_backup_read_serial = 0;\n\n" + namespace_anchor,
+                    1,
+                )
+                changed = True
+        if "++g_backup_read_serial" not in backup_text:
+            default_anchor = (
+                "            default: chip.cmd = value; chip.addr = 0; break;"
+            )
+            if default_anchor in backup_text:
+                backup_text = backup_text.replace(
+                    default_anchor,
+                    "            default:\n"
+                    "                if (value == 0x03u || value == 0x0Bu)\n"
+                    "                    ++g_backup_read_serial;\n"
+                    "                chip.cmd = value; chip.addr = 0; break;",
+                    1,
+                )
+                changed = True
+        if "uint64_t nds_cart_backup_read_serial()" not in backup_text:
+            reset_anchor = (
+                "void nds_cart_backup_reset_command(NdsCartBackup& chip) {\n"
+                "    chip.cmd = 0;\n"
+                "    chip.status = 0;\n"
+                "    chip.addr = 0;\n"
+                "}"
+            )
+            if reset_anchor in backup_text:
+                backup_text = backup_text.replace(
+                    reset_anchor,
+                    reset_anchor
+                    + "\n\nuint64_t nds_cart_backup_read_serial() {\n"
+                    "    return g_backup_read_serial;\n}",
+                    1,
+                )
+                changed = True
+        if changed:
+            backup_header.write_text(header_text, encoding="utf-8")
+            backup_source.write_text(backup_text, encoding="utf-8")
+            print("added backup-read signal for achievements")
 
     io_source = src / "io.cpp"
     if io_source.is_file():
@@ -834,6 +906,71 @@ endif()
         if changed:
             io_source.write_text(text, encoding="utf-8")
             print("hooked Recomp Achievements into vblank")
+
+    # A successful save-state load must rebaseline the checklist watcher (and
+    # mark later unlocks casual), not diff the restored RAM against the
+    # pre-load save.
+    frontend = src / "frontend.cpp"
+    if frontend.is_file():
+        text = frontend.read_text(encoding="utf-8", errors="ignore")
+        changed = False
+        if "kma_achievements.h" not in text:
+            anchor = '#include "savestate_slots.h"'
+            if anchor in text:
+                text = text.replace(
+                    anchor,
+                    "#if defined(KMA_ACHIEVEMENTS)\n"
+                    '#include "kma_achievements.h"\n'
+                    "#endif\n" + anchor,
+                    1,
+                )
+                changed = True
+        load_branch = (
+            "                    if (result.success &&\n"
+            "                        state_command.action ==\n"
+            "                            NdsSavestateSlotAction::Load) {\n"
+        )
+        hooked_branch = load_branch + (
+            "#if defined(KMA_ACHIEVEMENTS)\n"
+            "                        kma_achievements_state_loaded();\n"
+            "#endif\n"
+        )
+        if load_branch in text and "kma_achievements_state_loaded();" not in text:
+            text = text.replace(load_branch, hooked_branch, 1)
+            changed = True
+        if changed:
+            frontend.write_text(text, encoding="utf-8")
+            print("hooked Recomp Achievements into savestate loads")
+
+    debug_source = src / "debug_server.cpp"
+    if debug_source.is_file():
+        text = debug_source.read_text(encoding="utf-8", errors="ignore")
+        changed = False
+        if "kma_achievements.h" not in text:
+            anchor = '#include "savestate.h"'
+            if anchor in text:
+                text = text.replace(
+                    anchor,
+                    "#if defined(KMA_ACHIEVEMENTS)\n"
+                    '#include "kma_achievements.h"\n'
+                    "#endif\n" + anchor,
+                    1,
+                )
+                changed = True
+        debug_old = (
+            '        if (!ok) return "{\\"error\\":\\"" + json_escape(error) + "\\"}";\n'
+        )
+        debug_new = debug_old + (
+            "#if defined(KMA_ACHIEVEMENTS)\n"
+            '        if (cmd == "state_load") kma_achievements_state_loaded();\n'
+            "#endif\n"
+        )
+        if debug_old in text and "kma_achievements_state_loaded();" not in text:
+            text = text.replace(debug_old, debug_new, 1)
+            changed = True
+        if changed:
+            debug_source.write_text(text, encoding="utf-8")
+            print("hooked Recomp Achievements into debug savestate loads")
 
 
 def apply_recomp_ui_patch(ui: Path) -> None:

@@ -13,10 +13,13 @@
   <a href="../../releases"><img src="https://img.shields.io/badge/DOWNLOAD-RELEASES-111111?style=for-the-badge" alt="Download releases"></a>
 </p>
 
-> **Platform testing notice:** Windows x64 is the primary tested release.
-> Windows and macOS are confirmed to run at 60 FPS in tested routes; Linux is
-> still in testing. Please report any remaining cutscene slowdown with the
-> launcher log.
+<p align="center">
+  <a href="https://recomplauncher.com/game/mass-attack-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
+> **Platform testing notice:** Windows x64, Linux x64 and macOS are tested and
+> confirmed to run at a stable 60 FPS in tested routes. Please report any
+> remaining cutscene slowdown with the launcher log.
 
 # Mass Attack Recomp
 
@@ -104,14 +107,30 @@ or SDL path fields to fill in.
 The default build folder is `C:\Users\<you>\Games\Kirby Mass Attack`. Pick a
 different folder in the launcher if you prefer.
 
+## Recomp Achievements
+
+Mass Attack Recomp includes the game's **35-task Checklist** as a
+**1000-point** RecompLauncher achievement set. The runner reports each task as
+it is completed; the list is hosted on RecompLauncher and is not bundled with
+the game.
+
+[View Mass Attack Recomp on RecompLauncher](https://recomplauncher.com/game/mass-attack-recomp)
+
+- 35 achievements, 1000 points, one completion (`Ultimate-Boss Master`).
+- Loading a save or a save state takes a fresh baseline, so completed tasks do
+  not unlock again. Save switches are re-baselined instead of counted as live
+  unlocks.
+
 ## Status
 
 | | |
 |---|---|
 | Story Mode, bosses and sub-games | Playable at 60 FPS in tested routes |
-| macOS | Playable at 60 FPS in tested routes |
-| Linux | In testing |
+| Windows x64 | Playable at 60 FPS in tested routes |
+| Linux x64 | Playable at 60 FPS in tested routes |
+| macOS x64 and arm64 | Playable at 60 FPS in tested routes |
 | Touch, audio and saves | Working |
+| Recomp Achievements | 35-task Checklist, 1000 points |
 | 100% completion and medal sweep | Not exhaustively tested |
 | Platforms | Windows x64, Linux x64, macOS x64 and arm64 |
 
@@ -119,6 +138,8 @@ different folder in the launcher if you prefer.
 
 - Native static recompilation: the game's own ARM9 and ARM7 code runs natively,
   with no emulator at runtime.
+- Recomp Achievements: the game's 35-task Checklist as a 1000-point
+  RecompLauncher set, with save-safe unlock tracking.
 - All five islands, story bosses and unlockable sub-games.
 - Dual-screen rendering at a stable 60 FPS during gameplay in tested routes.
   v0.0.14 fixed shared ARM7 alias audio and pacing; v0.0.15 coalesced

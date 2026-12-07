@@ -21,12 +21,24 @@ The runner links the Recomp Achievements SDK
 - `rl_ach_init("", nullptr, nullptr)` (events; the SDK no-ops without
   `RL_SESSION`)
 - `rl_ach_frame()` every vblank
-- `rl_ach_save_loaded()` when the first decoded save is seen
-- `rl_ach_event("checklist_NN")` on a 0→1 checklist transition
+- `rl_ach_save_loaded()` when a save is decoded, switched, or a save state is
+  loaded
+- `rl_ach_casual("save_state")` after a runner save-state load
+- `rl_ach_event("checklist_NN")` on a stable 0→1 checklist transition
 
-The checklist bytes are in the decoded ARM9 save buffer. The 35 tasks are the
-35 bytes at `0x022FB919`; before a save is decoded the buffer is `0xFF`, which
-is ignored. Loading a completed save takes a baseline, so it unlocks nothing.
+The checklist state is the decoded ARM9 save buffer. The five Checklist pages
+are stored as five 9-byte groups at `0x022FB919`: seven task flags followed by
+two status bytes. The seven flags in each group are in the reverse of the
+Checklist display order, so save bit 1 is Gold-Star Starter (display task 6).
+Before a save is decoded the buffer is `0xFF`, which is ignored. Loading a
+completed save takes a baseline, so it unlocks nothing.
+A backup-chip data read marks a save-file load and re-baselines the next changed
+snapshot; a snapshot that clears bits is a whole-file replacement and is also
+re-baselined. Small additive changes fire every added bit, so several tasks
+completed at once (for example on a stage results screen) all unlock; a large
+additive jump is treated as the display copy or a missed load and re-baselined.
+A new state must hold for 15 frames before it counts, which rejects the
+Checklist screen's transient all-ones display initialisation.
 
 ## Console
 
