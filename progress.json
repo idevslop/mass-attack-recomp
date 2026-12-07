@@ -2,7 +2,7 @@
   "game": "Kirby Mass Attack",
   "platform": "Nintendo DS",
   "status": "PLAYABLE 60 FPS / RELEASE POLISH",
-  "updated": "2026-12-05",
+  "updated": "2026-12-07",
   "milestones": [
     {
       "id": "research",
@@ -16,7 +16,7 @@
       "label": "Boot tracer + native core",
       "percent": 100,
       "state": "done",
-      "note": "Static tracer, coverage ingest, runtime aliases, self-configuring launcher, L/R/Start remap, themed in-game settings menu, window branding, fixed-size windows, separate screen scales, build progress/ETA, logs and controls"
+      "note": "Static tracer, coverage ingest, runtime aliases, self-configuring launcher, L/R/Start remap, mobile-style stacked-card in-game settings menu, window branding, fixed-size windows, separate screen scales, build progress/ETA, logs and controls"
     },
     {
       "id": "runtime",
@@ -56,9 +56,9 @@
     {
       "id": "save",
       "label": "Save data",
-      "percent": 75,
+      "percent": 85,
       "state": "active",
-      "note": "256 KiB flash; survives relaunch; raw import/export and backups"
+      "note": "256 KiB flash; survives relaunch; raw, DeSmuME/DraStic .dsv and Action Replay .duc import/export; timestamped backups"
     },
     {
       "id": "main",
@@ -77,9 +77,9 @@
     {
       "id": "release",
       "label": "USA release",
-      "percent": 60,
+      "percent": 80,
       "state": "active",
-      "note": "USA playable; Windows, Linux and macOS x64 artifacts built; self-configuring launcher, themed menu, branding, separate screen scales, progress/ETA and RecompLauncher done; GitHub billing limit, macOS arm64 CI capacity and tagged public release pending"
+      "note": "USA playable; v0.0.19 and v0.0.20 tagged and released (2026-12-06); v0.1.0 desktop + Android release; Windows, Linux and macOS x64 artifacts built; mobile-style in-game menu, separate-window bottom-screen fullscreen, mods folder with IPS/BPS loader, save .dsv conversion, GPL/PolyForm notices in every artifact, LICENSES views and Android source snapshot done; full completion/medal sweep and gameplay audits remain"
     }
   ]
 }

@@ -466,8 +466,8 @@ RecompRuntimeUi* kma_create_runtime_menu(RuntimeMenuState& state) {
     };
 
     RecompRuntimeUiConfig config{};
-    config.title = "MASS ATTACK";
-    config.subtitle = "RECOMP / SETTINGS";
+    config.title = "MASS ATTACK RECOMP";
+    config.subtitle = "SETTINGS";
     config.items = items;
     config.item_count = sizeof(items) / sizeof(items[0]);
     config.callbacks.context = &state;
@@ -481,6 +481,10 @@ RecompRuntimeUi* kma_create_runtime_menu(RuntimeMenuState& state) {
     config.accept_label = "A / Enter";
     config.back_label = "B / Backspace";
     config.navigation_flags = RECOMP_RUNTIME_UI_NAVIGATION_SKIP_DISABLED;
+#if defined(RECOMP_RUNTIME_UI_HAS_CARD_LAYOUT)
+    config.presentation_flags |=
+        RECOMP_RUNTIME_UI_PRESENTATION_CARD_LAYOUT;
+#endif
 
     RecompRuntimeUi* ui = recomp_runtime_ui_create(&config);
     state.ui = ui;

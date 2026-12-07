@@ -58,6 +58,7 @@ sys.path.insert(0, str(TOOLS))
 
 import build_ndsrecomp  # noqa: E402
 import build_runner  # noqa: E402
+import mod_loader  # noqa: E402
 import play  # noqa: E402
 import save_tool  # noqa: E402
 
@@ -96,7 +97,7 @@ CODEGEN_SOURCE_FILES = (
 )
 # Fallback for source runs. Packaged builds read launcher-version.txt, which
 # build_launcher_exe.py fills from the release tag.
-APP_VERSION = "0.0.20"
+APP_VERSION = "0.1.0"
 
 
 def default_work() -> Path:
@@ -301,6 +302,22 @@ def find_install_path(relative: str) -> Path | None:
     return None
 
 
+def license_notice_files() -> list[Path]:
+    """Return the bundled third-party notices for the About/Licenses view."""
+    for root in search_roots():
+        notice = root / "THIRD_PARTY_NOTICES.md"
+        if not notice.is_file():
+            continue
+        files = [notice]
+        licenses = root / "licenses"
+        if licenses.is_dir():
+            files.extend(
+                sorted(path for path in licenses.iterdir() if path.is_file())
+            )
+        return files
+    return []
+
+
 def _last_build_paths(roots: list[Path], key: str) -> list[Path]:
     """Use the last successful build's recorded compiler/SDL when available."""
     paths: list[Path] = []
@@ -341,6 +358,7 @@ def find_toolchain(explicit: Path | None) -> Path:
             candidates += [
                 root / "toolchain" / "llvm-mingw" / "bin",
                 root / "toolchain" / "bin",
+                root / "work" / "toolchain" / "llvm-mingw" / "bin",
                 root / "work" / "toolchain" / "bin",
             ]
         candidates += _expanded_candidates(
@@ -610,23 +628,43 @@ def build_needs_rebuild(work: Path) -> bool:
 def prepare(args: argparse.Namespace) -> int:
     work = (args.work or DEFAULT_WORK).resolve()
     work.mkdir(parents=True, exist_ok=True)
+    base_rom = work / "input-base.nds"
     copied_rom = work / "input.nds"
     state = load_build_state(work)
     source = (args.game or args.rom)
     if source is not None:
         source = source.resolve()
 
-    info = None
-    rom_sha1: str | None = None
     if source is not None and source.suffix.lower() == ".zip":
         emit_progress(0.01, "Extracting the ROM from the zip")
-        source = extract_zip_rom(source, copied_rom)
+        source = extract_zip_rom(source, base_rom)
     if source is not None:
-        info = validate_rom(source)
-        rom_sha1 = info["sha1"]
-    elif copied_rom.is_file():
-        info = validate_rom(copied_rom)
-        rom_sha1 = info["sha1"]
+        if source.resolve() != base_rom.resolve():
+            emit_progress(0.03, "Keeping a clean copy of the ROM")
+            shutil.copy2(source, base_rom)
+        source = base_rom
+    elif not base_rom.is_file():
+        if copied_rom.is_file():
+            # Older builds kept only the build copy; treat it as the clean one.
+            shutil.copy2(copied_rom, base_rom)
+        else:
+            raise SystemExit(
+                "--prepare needs --game <rom> for the first build"
+            )
+
+    # The clean copy is always the input; mods are layered onto the build copy
+    # so re-running prepare never applies a patch twice.
+    validate_rom(base_rom)
+    mods_dir = (args.mods or (work.parent / "mods")).resolve()
+    mod_loader.ensure_mods_folder(mods_dir)
+    emit_progress(0.04, "Applying mods")
+    mod_result = mod_loader.apply_mods(base_rom, copied_rom, mods_dir)
+    if mod_result.applied:
+        emit("mods: " + ", ".join(mod_result.applied))
+    elif mod_result.patches:
+        emit("mods: " + ", ".join(mod_result.patches))
+    info = validate_rom(copied_rom)
+    rom_sha1 = info["sha1"]
 
     if not getattr(args, "force", False) and build_is_current(
         state, rom_sha1, work
@@ -635,35 +673,7 @@ def prepare(args: argparse.Namespace) -> int:
         emit("progress 1 Already built")
         return 0
 
-    if source is None:
-        if not copied_rom.is_file():
-            raise SystemExit(
-                "--prepare needs --game <rom> for the first build"
-            )
-        source = copied_rom
-        info = info or validate_rom(source)
-        rom_sha1 = info["sha1"]
-
-    if source.resolve() != copied_rom.resolve():
-        needs_copy = True
-        if copied_rom.is_file():
-            try:
-                needs_copy = not copied_rom.samefile(source)
-            except OSError:
-                needs_copy = True
-        if needs_copy and copied_rom.is_file():
-            needs_copy = (
-                hashlib.sha1(copied_rom.read_bytes()).hexdigest() != rom_sha1
-            )
-        if needs_copy:
-            emit_progress(0.04, "Copying the ROM into the build folder")
-            shutil.copy2(source, copied_rom)
-        source = copied_rom
-    else:
-        source = copied_rom
-    info = validate_rom(source)
-    rom_sha1 = info["sha1"]
-
+    source = copied_rom
     root = install_root()
     # A packaged release keeps its compiler and build tools beside the exe.
     # Put them on PATH before looking for clang++/cmake/ninja. A locally built
@@ -781,6 +791,8 @@ def prepare(args: argparse.Namespace) -> int:
                 "game_code": info["game_code"],
                 "region": info["region"],
                 "rom_sha1": info["sha1"],
+                "mods": mod_result.applied,
+                "mod_patches": mod_result.patches,
                 "toolchain": str(toolchain),
                 "sdl3": str(sdl),
                 "built_utc": datetime.now(timezone.utc).isoformat(
@@ -803,11 +815,16 @@ def play_game(args: argparse.Namespace, extra: list[str]) -> int:
         raise SystemExit(f"{manifest_path} is missing; run --prepare first")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     copied = work / "input.nds"
-    rom = args.rom or args.game
-    if rom is not None and rom.suffix.lower() == ".zip":
+    if copied.is_file():
+        # The build copy is the one that may carry enabled mod patches; always
+        # play the ROM the current build was actually made from.
         rom = copied
-    if rom is None:
-        rom = copied if copied.is_file() else Path(manifest["rom"]["path"])
+    else:
+        rom = args.rom or args.game
+        if rom is not None and rom.suffix.lower() == ".zip":
+            rom = copied
+        if rom is None:
+            rom = Path(manifest["rom"]["path"])
     save = args.save_path or (work / "state" / "kirby.sav")
     runtime_settings = ["--runtime-settings-path", str(settings_file().resolve())]
     if any(part == "--runtime-settings-path" for part in extra):
@@ -915,6 +932,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--game", type=Path, help="the player's .nds ROM")
     parser.add_argument("--rom", type=Path, help="alias for --game")
     parser.add_argument("--work", type=Path, help="build directory")
+    parser.add_argument(
+        "--mods",
+        type=Path,
+        help="mods folder (default: the data folder's mods)",
+    )
     parser.add_argument("--toolchain", type=Path, help="LLVM-MinGW bin directory")
     parser.add_argument("--sdl3-prefix", type=Path, help="SDL3 CMake prefix")
     parser.add_argument("--recompiler", type=Path, help="prebuilt nds_recompile")

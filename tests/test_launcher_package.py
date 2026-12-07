@@ -32,6 +32,14 @@ class LauncherPackagingTests(unittest.TestCase):
             runtime_paths.data_root().resolve(), TOOLS.parent.resolve()
         )
 
+    def test_license_notices_are_discoverable(self) -> None:
+        files = launcher.license_notice_files()
+        names = {path.name for path in files}
+        self.assertIn("THIRD_PARTY_NOTICES.md", names)
+        self.assertIn("PolyForm-Noncommercial-1.0.0.txt", names)
+        self.assertIn("GPL-3.0-or-later.txt", names)
+        self.assertIn("Apache-2.0.txt", names)
+
     def test_nuitka_root_uses_the_onefile_directory(self) -> None:
         from types import SimpleNamespace
         from unittest import mock

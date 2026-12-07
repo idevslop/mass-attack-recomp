@@ -103,11 +103,14 @@ static KmaRuntimeApplyResult kma_apply_runtime_menu_settings(
         kma_apply_window_scale(state, presentation);
 
     if (flags & kRuntimeApplyFullscreen) {
-        if (!set_window_fullscreen(presentation.windows[0], options.fullscreen)) {
+        SDL_Window* fullscreen_window = fullscreen_target(presentation);
+        if (!set_window_fullscreen(fullscreen_window, options.fullscreen)) {
             std::fprintf(stderr, "[sdl] fullscreen (%s) failed: %s\n",
                          nds_fullscreen_mode_name(options.fullscreen),
                          SDL_GetError());
             kma_menu_status(state, "Fullscreen change failed");
+        } else if (options.fullscreen != NdsFullscreenMode::Off) {
+            SDL_RaiseWindow(fullscreen_window);
         }
     }
 

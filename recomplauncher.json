@@ -26,7 +26,9 @@
       "--prepare",
       "--work",
       "{data}/build",
-      "--game={input:game}"
+      "--game={input:game}",
+      "--mods",
+      "{data}/mods"
     ],
     "done": ["{data}/build/build-state.json"],
     "keeps_copy": true,
@@ -38,7 +40,7 @@
       "--play",
       "--work",
       "{data}/build",
-      "--rom={input:game}",
+      "--rom={data}/build/input.nds",
       "--save-path",
       "{data}/saves/kirby.sav"
     ]
@@ -210,12 +212,14 @@
   "folders": {
     "saves": [{ "path": "{data}/saves" }],
     "logs": [{ "path": "{data}/logs" }],
-    "game": [{ "path": "{data}/build" }]
+    "game": [{ "path": "{data}/build" }],
+    "mods": [{ "path": "{data}/mods" }]
   },
   "actions": [
     { "id": "saves", "label": "Saves", "open": "saves" },
     { "id": "game", "label": "Build folder", "open": "game" },
-    { "id": "logs", "label": "Logs", "open": "logs" }
+    { "id": "logs", "label": "Logs", "open": "logs" },
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" }
   ],
   "system": {
     "windows": { "version": "10" },

@@ -1,0 +1,44 @@
+diff --git a/runner/src/codegen_identity.h b/runner/src/codegen_identity.h
+new file mode 100644
+index 0000000..22ede89
+--- /dev/null
++++ b/runner/src/codegen_identity.h
+@@ -0,0 +1,25 @@
++// SPDX-License-Identifier: MIT
++//
++// Runner-side declaration of the recompiler codegen identity.
++//
++// The authoritative values live in recompiler/src/codegen_identity.h, which is
++// PolyForm Noncommercial 1.0.0. The runner is a GPL-3.0-or-later combined work
++// because it links vendored melonDS code, so it must not include PolyForm
++// source. Only these two values cross the boundary; the recompiler's contract
++// and history stay in its own header.
++//
++// tests/test_license_boundary.py checks that these values match the
++// recompiler header and that no PolyForm recompiler source is included by the
++// runner again.
++
++#pragma once
++
++namespace ndsrecomp {
++
++// Must equal recompiler/src/codegen_identity.h::kCodegenVersion.
++inline constexpr unsigned kCodegenVersion = 3;
++
++// Must equal recompiler/src/codegen_identity.h::kCodegenIdentityPrefix.
++inline constexpr const char* kCodegenIdentityPrefix = "nds-codegen-v";
++
++}  // namespace ndsrecomp
+diff --git a/runner/src/live_overlay.cpp b/runner/src/live_overlay.cpp
+index 9211e9b..7072ed9 100644
+--- a/runner/src/live_overlay.cpp
++++ b/runner/src/live_overlay.cpp
+@@ -26,7 +26,7 @@
+ #include "runtime_arm.h"
+ #include "state.h"
+ #include "emu_profile.h"
+-#include "../../recompiler/src/codegen_identity.h"
++#include "codegen_identity.h"
+ 
+ #if defined(_WIN32)
+ #define WIN32_LEAN_AND_MEAN

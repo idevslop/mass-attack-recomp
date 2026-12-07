@@ -21,6 +21,7 @@ class ReleaseNotesTests(unittest.TestCase):
             "Linux-x64.run",
             "macOS-arm64.pkg",
             "macOS-x64.pkg",
+            "Android-arm64.apk",
         ):
             self.assertIn(
                 f"https://github.com/idevslop/mass-attack-recomp/releases/"
@@ -30,6 +31,8 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn("RecompLauncher", table)
         self.assertIn("`.zip`", table)
         self.assertIn("`.tar.gz`", table)
+        self.assertIn("THIRD_PARTY_NOTICES.md", table)
+        self.assertIn("licenses/", table)
 
     def test_version_without_v_is_normalized(self) -> None:
         table = release_notes.download_table("0.0.18")

@@ -39,19 +39,26 @@ bank layout stays consistent with `kma_core`.
 
 ## Local patches
 
-`patches/ndsrecomp/` contains two build patches applied by the tools:
+`patches/ndsrecomp/` contains three local patches applied by the tools:
 
 - `0001-arm-core-msvc-popcount.patch` — `__builtin_popcount` to
   `std::popcount`, required for the recompiler on MSVC.
 - `0002-runner-include-arm9-native.patch` — unconditional `arm9_native.h`
   include for the headless runner.
+- `0003-runner-mit-codegen-identity.patch` — keeps the GPL-covered runner out
+  of the PolyForm `recompiler/src/codegen_identity.h` by giving it an
+  MIT-licensed copy of the two values it needs.
 
-They are local build compatibility patches against the pinned upstream commit.
+They are local build compatibility and license-boundary patches against the
+pinned upstream commit.
 
 ## Licensing
 
-Upstream `ndsrecomp` uses the PolyForm Noncommercial License 1.0.0, with some
-GPL-3.0-or-later runtime components. Any vendored or linked upstream code
-keeps those terms. The MIT license in this repository covers only original
-code. Resolve the combined-work and redistribution question before shipping a
-public binary.
+Upstream `ndsrecomp` uses the PolyForm Noncommercial License 1.0.0, and the
+runner is a GPL-3.0-or-later combined work because it links vendored melonDS.
+The MIT license in this repository covers only original code. The boundary,
+notices, source links and Android source snapshot are recorded in
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md); license texts live in
+[`licenses/`](../../licenses/). Distribution is noncommercial and must carry
+the upstream notices. The runner no longer includes PolyForm recompiler source;
+`tests/test_license_boundary.py` guards that boundary.

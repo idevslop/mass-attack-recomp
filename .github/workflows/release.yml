@@ -266,6 +266,7 @@ jobs:
             release/*.pkg
             release/*.zip
             release/*.tar.gz
+            release/*.apk
             release/recomplauncher.json
           generate_release_notes: true
 

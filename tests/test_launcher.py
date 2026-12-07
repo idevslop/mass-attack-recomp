@@ -31,12 +31,18 @@ class LauncherTests(unittest.TestCase):
             data["prepare"]["program"], data["start"]["program"]
         )
         self.assertIn("--game={input:game}", data["prepare"]["args"])
+        self.assertIn("--mods", data["prepare"]["args"])
+        self.assertIn("{data}/mods", data["prepare"]["args"])
         self.assertTrue(data["prepare"]["keeps_copy"])
         self.assertIn(
             "{data}/build/build-state.json", data["prepare"]["done"][0]
         )
-        self.assertIn("--rom={input:game}", data["start"]["args"])
+        self.assertIn("--rom={data}/build/input.nds", data["start"]["args"])
         self.assertIn("{data}/saves/kirby.sav", data["start"]["args"])
+        self.assertIn("mods", data["folders"])
+        self.assertTrue(
+            any(action.get("id") == "mods" for action in data["actions"])
+        )
         self.assertTrue(data["settings"])
 
     def test_has_build_requires_manifest_and_runner(self) -> None:

@@ -310,6 +310,66 @@ def apply_bank_compile_patch(framework: Path) -> None:
 MENU_MARKER = "// KMA runtime settings menu"
 
 
+def apply_fullscreen_target_patch(framework: Path) -> None:
+    """Make separate-layout fullscreen target the bottom touch window."""
+    source = framework / "runner" / "src" / "frontend.cpp"
+    if not source.is_file():
+        return
+    text = source.read_text(encoding="utf-8", errors="replace")
+    changed = False
+    helper_anchor = (
+        "bool set_window_fullscreen(SDL_Window* window, "
+        "NdsFullscreenMode mode) {"
+    )
+    if "fullscreen_target(" not in text:
+        helper = """// KMA separate-layout fullscreen follows the touch screen. The bottom
+// window is the one the player draws on (and where the settings overlay is
+// rendered), so it becomes the fullscreen/focused window while the top screen
+// stays windowed.
+SDL_Window* fullscreen_target(const FrontendPresentation& presentation) {
+    if (presentation.separate && presentation.windows[1])
+        return presentation.windows[1];
+    return presentation.windows[0];
+}
+
+""" + helper_anchor
+        if helper_anchor in text:
+            text = text.replace(helper_anchor, helper, 1)
+            changed = True
+    old_block = """    // Fullscreen is applied only after both separate-layout windows have their
+    // final placement. The primary combined/top window is deliberately the
+    // sole target so the separate touch window remains usable.
+    if (!set_window_fullscreen(presentation.windows[0], options.fullscreen)) {
+        std::fprintf(stderr, "[sdl] fullscreen (%s) failed: %s\\n",
+                     nds_fullscreen_mode_name(options.fullscreen),
+                     SDL_GetError());
+        destroy_presentation(presentation);
+        return false;
+    }
+"""
+    new_block = """    // Fullscreen is applied only after both separate-layout windows have their
+    // final placement. In separate mode the bottom touch window is the target:
+    // it becomes the fullscreen, focused window while the top screen stays
+    // windowed and usable for reference.
+    SDL_Window* fullscreen_window = fullscreen_target(presentation);
+    if (!set_window_fullscreen(fullscreen_window, options.fullscreen)) {
+        std::fprintf(stderr, "[sdl] fullscreen (%s) failed: %s\\n",
+                     nds_fullscreen_mode_name(options.fullscreen),
+                     SDL_GetError());
+        destroy_presentation(presentation);
+        return false;
+    }
+    if (options.fullscreen != NdsFullscreenMode::Off)
+        SDL_RaiseWindow(fullscreen_window);
+"""
+    if old_block in text:
+        text = text.replace(old_block, new_block, 1)
+        changed = True
+    if changed:
+        source.write_text(text, encoding="utf-8")
+        print("focused separate-window fullscreen on the bottom screen")
+
+
 def apply_runtime_menu_patch(framework: Path, ui: Path) -> None:
     """Install the themed in-game settings menu and its monochrome theme.
 
@@ -1025,8 +1085,73 @@ def apply_recomp_ui_patch(ui: Path) -> None:
                 )
                 header.write_text(text, encoding="utf-8")
                 print("added runtime menu row visibility")
+        if "RECOMP_RUNTIME_UI_PRESENTATION_CARD_LAYOUT" not in text:
+            anchor = """enum {
+    RECOMP_RUNTIME_UI_PRESENTATION_TOUCH_FRIENDLY = UINT32_C(1) << 0,
+};"""
+            replacement = """enum {
+    RECOMP_RUNTIME_UI_PRESENTATION_TOUCH_FRIENDLY = UINT32_C(1) << 0,
+    /*
+     * Centred, single-column card with full-width rows. Opt-in: the default
+     * desktop/TV layout stays unchanged.
+     */
+    RECOMP_RUNTIME_UI_PRESENTATION_CARD_LAYOUT = UINT32_C(1) << 1,
+};"""
+            if anchor in text:
+                text = text.replace(anchor, replacement, 1)
+                text = text.replace(
+                    "#define RECOMP_RUNTIME_UI_HAS_TEXT 1",
+                    "#define RECOMP_RUNTIME_UI_HAS_TEXT 1\n"
+                    "#define RECOMP_RUNTIME_UI_HAS_CARD_LAYOUT 1",
+                    1,
+                )
+                header.write_text(text, encoding="utf-8")
+                print("added runtime menu card layout flag")
 
     runtime = ui / "src" / "common" / "recomp_runtime_ui.c"
+    card_source = ROOT / "patches" / "recomp-ui" / "runtime_menu_card_argb.inc"
+    if runtime.is_file() and card_source.is_file():
+        card_target = runtime.parent / "runtime_menu_card_argb.inc"
+        card_text = card_source.read_text(encoding="utf-8")
+        if not card_target.is_file() or card_target.read_text(
+                encoding="utf-8") != card_text:
+            card_target.write_text(card_text, encoding="utf-8")
+        text = runtime.read_text(encoding="utf-8", errors="ignore")
+        changed = False
+        include = '#include "runtime_menu_card_argb.inc"'
+        if include not in text:
+            anchor = (
+                "void recomp_runtime_ui_render_argb8888(RecompRuntimeUi *ui, "
+                "void *pixels,\n"
+                "                                       int width, int height, "
+                "int pitch) {"
+            )
+            if anchor in text:
+                text = text.replace(anchor, include + "\n\n" + anchor, 1)
+                changed = True
+        branch_anchor = (
+            "    if (!ui->open) return;\n"
+            "    LauncherTheme theme = "
+            "launcher_theme_by_name(ui->config.theme);\n"
+        )
+        if "recomp_runtime_ui_render_card_argb" not in text:
+            if branch_anchor in text:
+                branch = (
+                    "    if (!ui->open) return;\n"
+                    "    if (ui->config.presentation_flags &\n"
+                    "        RECOMP_RUNTIME_UI_PRESENTATION_CARD_LAYOUT) {\n"
+                    "        recomp_runtime_ui_render_card_argb(\n"
+                    "            ui, pixels, width, height, pitch);\n"
+                    "        return;\n"
+                    "    }\n"
+                    "    LauncherTheme theme = "
+                    "launcher_theme_by_name(ui->config.theme);\n"
+                )
+                text = text.replace(branch_anchor, branch, 1)
+                changed = True
+        if changed:
+            runtime.write_text(text, encoding="utf-8")
+            print("added mobile-style runtime menu card")
     if runtime.is_file():
         text = runtime.read_text(encoding="utf-8", errors="ignore")
         changed = False
@@ -1260,6 +1385,7 @@ def main(argv: list[str] | None = None) -> int:
     apply_dispatch_cache_patch(framework)
     apply_bank_compile_patch(framework)
     apply_live_overlay_patch(framework)
+    apply_fullscreen_target_patch(framework)
     apply_runtime_menu_patch(framework, ui)
     apply_window_branding_patch(framework)
     apply_window_scale_patch(framework)

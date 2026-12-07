@@ -35,7 +35,7 @@ OutputDir={#MyOutputDir}
 OutputBaseFilename={#MyOutputBaseFilename}
 SetupIconFile=..\assets\MassAttackLauncher.ico
 UninstallDisplayIcon={app}\MassAttackLauncher.exe
-LicenseFile=..\LICENSE
+LicenseFile=LICENSE-AND-NOTICE.txt
 Compression=lzma2/max
 SolidCompression=yes
 ; Match the launcher: near-black pages, built-in dark controls, monospace art.

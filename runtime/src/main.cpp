@@ -25,10 +25,13 @@ std::string hex(std::uint32_t value) {
 void usage() {
     std::cout << "usage: kma <command> <rom>\n"
                  "\n"
+                 "ROM inspector for Kirby Mass Attack. The game itself is\n"
+                 "built and launched by the desktop launcher\n"
+                 "(python tools/launcher.py) or MassAttackLauncher.\n"
+                 "\n"
                  "commands:\n"
                  "  info     print header, image sizes and overlay summary\n"
-                 "  layout   print the load map and overlap report\n"
-                 "  run      load main images and report backend status\n";
+                 "  layout   print the load map and overlap report\n";
 }
 
 void print_info(const kma::Rom& rom) {
@@ -129,8 +132,10 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (command == "run") {
-            print_layout(rom);
-            std::cout << "backend      not linked (ndsrecomp integration pending)\n";
+            std::cerr
+                << "kma: the game runtime is launched by MassAttackLauncher "
+                   "(tools/launcher.py); this inspector only supports "
+                   "info and layout.\n";
             return 2;
         }
         usage();

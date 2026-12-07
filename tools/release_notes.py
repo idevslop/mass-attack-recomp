@@ -19,6 +19,7 @@ PLATFORMS = (
     ("Linux x64", "Linux-x64.run", ".run"),
     ("macOS Apple Silicon", "macOS-arm64.pkg", ".pkg"),
     ("macOS Intel", "macOS-x64.pkg", ".pkg"),
+    ("Android arm64", "Android-arm64.apk", "APK"),
 )
 
 
@@ -40,6 +41,10 @@ def download_table(version: str, repo: str = DEFAULT_REPO) -> str:
         "> The `.zip` and `.tar.gz` files are the portable builds for "
         "**RecompLauncher** Easy Setup. RecompLauncher picks the right one "
         "automatically; use the installers above for a manual install.",
+        "",
+        "> Third-party notices and license texts are included with every "
+        "download; see `THIRD_PARTY_NOTICES.md` and `licenses/` in the "
+        "installed folder or archive.",
         "",
         "",
     ]

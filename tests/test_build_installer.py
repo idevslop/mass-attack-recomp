@@ -13,12 +13,23 @@ import zipfile
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent.parent / "tools"
+ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 import build_installer  # noqa: E402
 
 
 class InstallerTests(unittest.TestCase):
+    def test_windows_installer_shows_third_party_notice(self) -> None:
+        script = (ROOT / "installer" / "windows.iss").read_text(
+            encoding="utf-8")
+        self.assertIn("LicenseFile=LICENSE-AND-NOTICE.txt", script)
+        notice = (ROOT / "installer" / "LICENSE-AND-NOTICE.txt").read_text(
+            encoding="utf-8")
+        self.assertIn("PolyForm", notice)
+        self.assertIn("GPL-3.0-or-later", notice)
+        self.assertIn("No ROMs", notice)
+
     def test_release_version_strips_v(self) -> None:
         self.assertEqual(build_installer.release_version("v1.2.3"), "1.2.3")
         self.assertEqual(build_installer.release_version("1.2.3"), "1.2.3")
@@ -111,6 +122,12 @@ class InstallerTests(unittest.TestCase):
         release.mkdir()
         (release / "MassAttackLauncher.exe").write_text("bin", encoding="utf-8")
         (release / "recomplauncher.json").write_text("{}", encoding="utf-8")
+        (release / "THIRD_PARTY_NOTICES.md").write_text(
+            "notices", encoding="utf-8")
+        licenses = release / "licenses"
+        licenses.mkdir()
+        (licenses / "GPL-3.0-or-later.txt").write_text(
+            "gpl", encoding="utf-8")
         assets = release / "assets"
         assets.mkdir()
         (assets / "icon.png").write_text("png", encoding="utf-8")
@@ -130,6 +147,8 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("MassAttackLauncher.exe", names)
         self.assertIn("recomplauncher.json", names)
         self.assertIn("assets/icon.png", names)
+        self.assertIn("THIRD_PARTY_NOTICES.md", names)
+        self.assertIn("licenses/GPL-3.0-or-later.txt", names)
         self.assertNotIn("release/MassAttackLauncher.exe", names)
 
     def test_linux_portable_tar_has_manifest_at_root(self) -> None:
@@ -146,6 +165,8 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("MassAttackLauncher.exe", names)
         self.assertIn("recomplauncher.json", names)
         self.assertIn("assets/icon.png", names)
+        self.assertIn("THIRD_PARTY_NOTICES.md", names)
+        self.assertIn("licenses/GPL-3.0-or-later.txt", names)
 
     def test_macos_portable_zip_has_app_and_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -166,6 +187,15 @@ class InstallerTests(unittest.TestCase):
                 name.startswith("Mass Attack Recomp.app/Contents/")
                 for name in names
             )
+        )
+        self.assertIn(
+            "Mass Attack Recomp.app/Contents/MacOS/THIRD_PARTY_NOTICES.md",
+            names,
+        )
+        self.assertIn(
+            "Mass Attack Recomp.app/Contents/MacOS/licenses/"
+            "GPL-3.0-or-later.txt",
+            names,
         )
 
 

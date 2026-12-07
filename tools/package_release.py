@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import os
 import platform
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -85,6 +86,40 @@ def _remove_path(path: Path) -> int:
     else:
         path.unlink()
     return size
+
+
+LICENSE_FILE = re.compile(
+    r"(?i)^(license|licence|copying|copyright|notice)(\..*)?$")
+
+
+def preserve_toolchain_licenses(toolchain: Path) -> int:
+    """Copy toolchain license files somewhere trimming cannot remove them.
+
+    ``trim_windows_toolchain`` drops CMake's ``doc/`` tree (which contains
+    CMake's own license and its bundled library notices) and the release may
+    also trim LLVM/SDL docs. Keep a stable ``toolchain/licenses/`` copy so
+    every desktop artifact carries the notices regardless of trimming.
+    """
+    destination = toolchain / "licenses"
+    copied = 0
+    if not toolchain.is_dir():
+        return copied
+    for component in ("llvm-mingw", "llvm", "cmake", "SDL3"):
+        root = toolchain / component
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if not path.is_file() or not LICENSE_FILE.match(path.name):
+                continue
+            relative = path.relative_to(root)
+            if relative.parts and relative.parts[0].lower() == "licenses":
+                continue
+            target = destination / component / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists() or target.stat().st_size != path.stat().st_size:
+                shutil.copy2(path, target)
+                copied += 1
+    return copied
 
 
 def trim_windows_toolchain(toolchain: Path) -> int:
@@ -288,9 +323,11 @@ def main(argv: list[str] | None = None) -> int:
         )
     if not (out / "recomplauncher.json").is_file():
         shutil.copy2(ROOT / "recomplauncher.json", out / "recomplauncher.json")
-    for name in ("README.md", "LICENSE"):
+    for name in ("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
         if (ROOT / name).is_file():
             shutil.copy2(ROOT / name, out / name)
+    if (ROOT / "licenses").is_dir():
+        copy_tree(ROOT / "licenses", out / "licenses")
 
     if IS_WINDOWS:
         live = args.overlay_toolchain.resolve()
@@ -356,6 +393,11 @@ def main(argv: list[str] | None = None) -> int:
         shutil.copy2(ninja, target)
         target.chmod(target.stat().st_mode | 0o111)
         print(f"Ninja: {ninja}")
+
+    if (out / "toolchain").is_dir():
+        preserved = preserve_toolchain_licenses(out / "toolchain")
+        if preserved:
+            print(f"toolchain licenses: {preserved} files")
 
     if IS_WINDOWS:
         trimmed = trim_windows_toolchain(out / "toolchain")

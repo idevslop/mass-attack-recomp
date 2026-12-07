@@ -47,18 +47,23 @@ ROM. Interpreted entries fell from **29,411,340** to **517,458** (98.2%); about
 launcher bundles a small TCC shard compiler that compiles that page (and the
 shared-base pages) into cached native DLLs after the first session; a warm
 cache measures **~9k** remaining entries. No game code is shipped — the
-compiler reads the player's own RAM.
+compiler reads the player's own RAM. Linux and macOS currently use the
+interpreter fallback for those runtime-written pages, so their steady-state
+number is higher than the Windows warm-cache figure.
 
 ## Play
 
-1. Download the installer for your platform from [Releases](../../releases):
-   **Windows** (`-Setup.exe`), **Linux** (`.run`), or **macOS** (`.pkg`).
-2. Run the installer:
+1. Download the build for your platform from [Releases](../../releases):
+   **Windows** (`-Setup.exe`), **Linux** (`.run`), **macOS** (`.pkg`), or
+   **Android arm64** (`.apk`).
+2. Install or open it:
    - **Windows:** run the setup program. It installs for the current user.
    - **Linux:** `chmod +x MassAttackRecomp-*.run && ./MassAttackRecomp-*.run`.
    - **macOS:** open the `.pkg` and follow the installer.
-3. Launch **Mass Attack Recomp** from the Start Menu, Applications, or
-   `~/.local/bin`.
+   - **Android:** open the `.apk` and allow installs from this source when
+     prompted. Android 9 or newer on arm64 is required.
+3. Launch **Mass Attack Recomp** from the Start Menu, Applications,
+   `~/.local/bin`, or the Android app drawer.
 4. Select your Mass Attack ROM (USA).
 5. Press **Build** once. The first build takes a few minutes.
 6. Press **Play**. Later launches start immediately.
@@ -68,6 +73,29 @@ anyway**, and macOS Gatekeeper may need the steps below. The default install
 locations are `%LOCALAPPDATA%\Programs\Mass Attack Recomp` on Windows,
 `~/.local/share/kirby-mass-attack-recomp` on Linux, and
 `/Applications/Mass Attack Recomp.app` on macOS.
+
+### Android
+
+The APK is fully in-app: the phone extracts, recompiles and compiles the game
+from your own USA ROM. There is no PC step and no game data in the APK.
+
+1. Open `MassAttackRecomp-<version>-Android-arm64.apk` on the phone and allow
+   installs from the browser or file manager if Android asks.
+2. Launch **KMA Recomp**, tap **SELECT USA ROM**, and choose your own
+   `TADE` ROM (`.nds` or `.zip`).
+3. Tap **BUILD GAME DATA**. Extraction, on-device recompilation, TCC compilation
+   and linking take a few minutes; keep the screen on and leave about
+   **1.5 GB** free. The build screen is skipped on later launches.
+4. Tap **PLAY**.
+
+- The small translucent **MENU** button above the top screen opens display,
+  layout, controls, rebuild, licenses and resume.
+- **SCREEN LAYOUT** follows the device rotation by default: portrait uses
+  stacked screens, landscape uses side-by-side. **LOCK** pins the current layout.
+- On-screen directional/button controls are **off by default** because the game
+  is stylus-driven. They can be enabled opt-in and are stacked-only.
+- The Android build includes the same monochrome theme, branding and
+  **LICENSES** view as the desktop app.
 
 #### macOS: if Gatekeeper blocks the installer
 
@@ -99,10 +127,11 @@ change the system-wide security setting.
   <img src="assets/readme/screenshot-launcher.png" alt="Mass Attack Recomp launcher" width="80%">
 </p>
 
-The installer bundles the Windows compiler and SDL3. Linux and macOS use the
-host compiler for the first build; CMake and Ninja are bundled. The launcher
-finds the toolchain, SDL3 and recompiler automatically — there are no compiler
-or SDL path fields to fill in.
+The desktop installer bundles the Windows compiler and SDL3. Linux and macOS
+use the host compiler for the first build; CMake and Ninja are bundled. The
+launcher finds the toolchain, SDL3 and recompiler automatically — there are no
+compiler or SDL path fields to fill in. The Android APK bundles the on-device
+recompiler and TCC compiler and needs no PC toolchain.
 
 The default build folder is `C:\Users\<you>\Games\Kirby Mass Attack`. Pick a
 different folder in the launcher if you prefer.
@@ -112,7 +141,8 @@ different folder in the launcher if you prefer.
 Mass Attack Recomp includes the game's **35-task Checklist** as a
 **1000-point** RecompLauncher achievement set. The runner reports each task as
 it is completed; the list is hosted on RecompLauncher and is not bundled with
-the game.
+the game. The runner mirrors the game's own task flags in the save buffer; it
+does not independently re-verify the underlying gameplay condition.
 
 [View Mass Attack Recomp on RecompLauncher](https://recomplauncher.com/game/mass-attack-recomp)
 
@@ -129,15 +159,19 @@ the game.
 | Windows x64 | Playable at 60 FPS in tested routes |
 | Linux x64 | Playable at 60 FPS in tested routes |
 | macOS x64 and arm64 | Playable at 60 FPS in tested routes |
+| Android arm64 | Playable; builds from your ROM on the phone |
 | Touch, audio and saves | Working |
 | Recomp Achievements | 35-task Checklist, 1000 points |
 | 100% completion and medal sweep | Not exhaustively tested |
-| Platforms | Windows x64, Linux x64, macOS x64 and arm64 |
+| Platforms | Windows x64, Linux x64, macOS x64/arm64, Android arm64 |
 
 ## Features
 
 - Native static recompilation: the game's own ARM9 and ARM7 code runs natively,
   with no emulator at runtime.
+- **All-in-app Android build**: pick your own USA ROM and the phone extracts,
+  recompiles, compiles and links the game on-device. No PC step and no game
+  data in the APK.
 - Recomp Achievements: the game's 35-task Checklist as a 1000-point
   RecompLauncher set, with save-safe unlock tracking.
 - All five islands, story bosses and unlockable sub-games.
@@ -165,23 +199,27 @@ the game.
   support.
 - Fullscreen or fixed-size window scaling, including separate top and bottom
   scales when the screens are separated.
-- A themed in-game settings menu on `Esc`, with changes applied live.
+- A mobile-style stacked-card settings menu on `Esc`, with changes applied live.
 - L/R/Start remapping, plus keyboard and controller layout presets.
-- 256 KiB flash saves with backup and import.
+- 256 KiB flash saves with backup, raw/DeSmuME `.dsv` export, and raw/`.dsv`/Action Replay `.duc` import.
+- ROM patch mods: IPS/BPS patches in the data folder's `mods` directory, applied
+  to a clean copy of your ROM before the rebuild. Use **MODS** in the launcher
+  footer or RecompLauncher's **Open Mods Folder**.
 - Build progress and an ETA in the launcher.
 - Automatic update check on launch, with an in-app toast that downloads the
-  correct installer for Windows, Linux, or macOS (Intel or Apple silicon).
-- Windows, Linux and macOS releases.
+  correct installer for Windows, Linux, macOS (Intel or Apple silicon), or
+  Android arm64.
+- Windows, Linux, macOS and Android releases.
 
 ## Requirements
 
 ### System
 
-- Windows 10/11 x64, Linux x64 (glibc 2.35+), or macOS 13+ (Intel or Apple
-  silicon).
+- Windows 10/11 x64, Linux x64 (glibc 2.35+), macOS 13+ (Intel or Apple
+  silicon), or Android 9+ arm64.
 - On macOS, the Xcode Command Line Tools (`xcode-select --install`). On Linux,
   `clang++` or `g++` plus the usual SDL3/X11/Wayland/ALSA development packages.
-- About 2 GB free for the first build.
+- About 2 GB free for the first desktop build, or about 1.5 GB on Android.
 - A GPU with working SDL3 rendering (Direct3D, OpenGL or Metal); SDL's software
   renderer is available as a fallback.
 
@@ -207,6 +245,8 @@ play. The game only reads a small number of physical buttons.
 | `Enter` or controller **Start** | Pause menu |
 | `Q` / `W` or controller **LB** / **RB** | L / R in sub-games |
 | `Esc` | In-game settings |
+| Android touch screen | Stylus / touch |
+| Android **MENU** | In-game settings |
 | Launcher → **Remap Controls** | Rebind L, R and Start |
 
 The D-pad and face buttons are not used during normal Story Mode play. Keyboard
@@ -220,7 +260,9 @@ settings:
 - Screen layout: stacked or separate windows.
 - Window scale for the stacked layout; independent top and bottom scales for
   the separate layout.
-- Fullscreen: windowed, borderless or exclusive.
+- Fullscreen: windowed, borderless or exclusive. In separate-window mode the
+  bottom touch screen becomes the fullscreen, focused window; the top screen
+  stays windowed.
 - Supersampling, texture upscaling and anti-aliasing.
 - Virtual stylus, relative-mouse touch and pointer sensitivity.
 - Keyboard and controller layout presets.
@@ -229,21 +271,47 @@ The game windows are fixed-size; use fullscreen or the scale options instead of
 dragging a window edge. The Esc menu is available during play and applies most
 changes immediately.
 
+On Android, the in-game **MENU** panel exposes display scaling, automatic
+stacked/side-by-side layout with **LOCK**, opt-in on-screen controls, rebuild,
+return to menu, modes, licenses and resume. The mobile-style card is also used
+by the desktop Esc menu.
+
 ## Save data
 
 The game writes a raw 256 KiB flash save.
 
 - Standalone release: `C:\Users\<you>\Games\Kirby Mass Attack\state\kirby.sav`.
 - Source checkout: `work/launcher/state/kirby.sav`.
+- Android: the 256 KiB save stays in the app's private storage.
 
-The launcher can back up and import saves. Imports accept `.sav` and `.duc`
-files; the previous save is backed up first.
+The launcher can back up and import saves. Imports accept raw `.sav`,
+DeSmuME/DraStic `.dsv` and Action Replay Max `.duc` files; the previous save is
+backed up first. `tools/save_tool.py export --out kirby.dsv --format dsv` writes
+a DeSmuME-compatible save.
+
+## Mods
+
+ROM patch mods live in `<data>/mods`, one folder per mod, with optional
+`mod.toml` metadata and `.ips`/`.bps` patches. The launcher keeps a clean copy
+of your ROM and applies enabled mods to the build copy, so changing mods forces
+a rebuild and never modifies your original file. After adding or removing a
+mod, press **Build** again; in RecompLauncher, run its **Setup Step** again
+before **Play**. There are no official mods yet. See
+[docs/mods.md](docs/mods.md) for the folder format, ordering, enable/disable
+rules and patch-format limits. Mods are desktop-only for now.
 
 ## Troubleshooting
 
 - **The first build is slow.** The game is recompiled from your ROM on first
   launch. The launcher shows progress and an ETA; later launches start
-  immediately.
+  immediately. On Android the same build runs on the phone and the build screen
+  is skipped once the banks are ready.
+- **Android blocks the APK install.** Allow installs from the browser or file
+  manager used to open the APK. The build is unsigned; Play Protect may ask for
+  confirmation.
+- **Android shows the build screen again.** It appears when the ROM, generated
+  banks or bank-format stamp are missing or stale. Select the USA ROM and build
+  again; ordinary app updates keep a valid build.
 - **The launcher cannot find build tools.** Use the installer package, where the
   tools are bundled, or install CMake, Ninja and a supported compiler. Linux and
   macOS use the host compiler; Windows needs LLVM-MinGW. See
@@ -339,9 +407,20 @@ compile the player's own runtime-written code pages into local native DLLs.
 Those tools and their licenses are separate from the game; no game bytes are
 shipped.
 
-## License
+## License and notices
 
 The original code in this repository is released under the
-[MIT License](LICENSE). The [ndsrecomp](https://github.com/RetroPortingToolKit/ndsrecomp)
-and [recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui) submodules keep
-their own licenses; the MIT license here covers only original code.
+[MIT License](LICENSE). That license covers only original code.
+
+The shipped desktop runner and Android `libmain.so` are a **GPL-3.0-or-later**
+combined work because they link vendored melonDS code. The ndsrecomp recompiler,
+finder and build tooling are **PolyForm Noncommercial 1.0.0**; this project is
+distributed free of charge for noncommercial use. The recompiler runs as a
+separate build step/library and is not linked into the GPL runner.
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full component
+inventory, the exact GPL/PolyForm boundary, source links and the Android source
+snapshot. License texts are in [licenses/](licenses/). The desktop launcher has
+a **LICENSES** button in its footer; the Android build screen and in-game
+settings menu have the same entry. Commercial use of the PolyForm-covered
+recompiler/tooling requires a separate license from its copyright holder.

@@ -77,6 +77,48 @@ class SaveToolTests(unittest.TestCase):
             self.assertTrue(second.is_file())
             self.assertNotEqual(first, second)
 
+    def test_desmume_dsv_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            save = root / "kirby.sav"
+            raw = bytes(index & 0xFF for index in range(save_tool.SAVE_SIZE))
+            save.write_bytes(raw)
+
+            dsv = save_tool.write_desmume_dsv(save, root / "kirby.dsv")
+            data = dsv.read_bytes()
+
+            self.assertEqual(
+                save_tool.DESMUME_FOOTER_SIZE,
+                82 + 24 + 16,
+            )
+            self.assertEqual(len(data), save_tool.SAVE_SIZE + 122)
+            self.assertTrue(data.endswith(save_tool.DESMUME_COOKIE))
+            self.assertEqual(save_tool.detect_format(data), "desmume-dsv")
+            self.assertEqual(save_tool.read_save_payload(dsv), raw)
+
+    def test_import_accepts_desmume_dsv(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "kirby.sav"
+            raw = b"\x55" * save_tool.SAVE_SIZE
+            source.write_bytes(raw)
+            dsv = save_tool.write_desmume_dsv(source, root / "kirby.dsv")
+            destination = root / "imported.sav"
+
+            save_tool.import_save(dsv, destination)
+
+            self.assertEqual(destination.read_bytes(), raw)
+
+    def test_describe_reports_format(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            raw = root / "kirby.sav"
+            raw.write_bytes(b"\x00" * save_tool.SAVE_SIZE)
+            self.assertEqual(save_tool.describe(raw)["format"], "raw")
+
+            dsv = save_tool.write_desmume_dsv(raw, root / "kirby.dsv")
+            self.assertEqual(save_tool.describe(dsv)["format"], "desmume-dsv")
+
 
 if __name__ == "__main__":
     unittest.main()

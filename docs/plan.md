@@ -82,7 +82,7 @@ current bring-up uses an explicit `MACg` image. See
 - [x] Verify save read/write round-trip in-game (file survives relaunch).
 - [x] Store saves in the work/state folder.
 - [x] Add raw import/export and timestamped backups (`tools/save_tool.py`).
-- [ ] Add conversion for common emulator save formats.
+- [x] Add conversion for common emulator save formats.
 
 ### 7. Main game
 
@@ -101,10 +101,12 @@ current bring-up uses an explicit `MACg` image. See
 - [x] Launcher/builder (GUI, `--prepare`, `--play`) and `recomplauncher.json`.
 - [x] Keyboard/controller layout presets and launcher logs.
 - [x] Tag-driven Windows release packaging with LLVM-MinGW + SDL3.
-- [ ] Bundle the build toolchain and produce a portable Windows release zip.
-- [ ] Windows, macOS and Linux builds.
-- [ ] Launcher, settings, controller mapping and save management.
-- [ ] Packaging and legal notices.
+- [x] Bundle the build toolchain and produce a portable Windows release zip.
+- [x] Windows, macOS and Linux builds.
+- [x] Launcher, settings, controller mapping and save management.
+- [x] Packaging and legal notices.
+- [x] Mods folder and IPS/BPS ROM patch loader.
+- [x] Android arm64 APK with on-device extraction, recompilation, TCC compilation and play.
 
 ## Non-goals
 
@@ -114,7 +116,11 @@ current bring-up uses an explicit `MACg` image. See
 
 ## Licensing note
 
-`ndsrecomp` is released under the PolyForm Noncommercial License 1.0.0, and some of its combined runtime components are GPL-3.0-or-later. Any code taken from it keeps those terms; the MIT license in this repository covers only original code. Distribution must stay noncommercial and include the upstream notices. Resolve the combined-work and redistribution question before shipping a public binary.
+`ndsrecomp` is released under the PolyForm Noncommercial License 1.0.0, and its combined runtime is GPL-3.0-or-later because it links vendored melonDS. Any code taken from it keeps those terms; the MIT license in this repository covers only original code.
+
+The boundary is recorded in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) and the license texts are in [`licenses/`](../licenses/). The runner no longer includes PolyForm recompiler source: `runner/src/codegen_identity.h` is an MIT-licensed copy of the two values the runner needs, and `tests/test_license_boundary.py` fails if a `recompiler/src` or `recompiler/finder` include returns. The Android APK ships the GPL runner and the PolyForm recompiler as separate shared libraries, plus a corresponding-source archive. Every desktop folder, portable archive and installer carries the same notices and license texts, including licenses preserved from trimmed toolchains. The desktop launcher and both Android screens expose a `LICENSES` view. Distribution stays noncommercial and includes the upstream notices.
+
+This is an engineering compliance position, not legal advice. A legal review is still recommended before any commercial distribution; commercial use of the PolyForm-covered recompiler/tooling needs a separate license from the ndsrecomp copyright holder.
 
 ## Legal
 

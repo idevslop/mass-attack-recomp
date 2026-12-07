@@ -54,6 +54,9 @@ ROOT = data_root()
 DEFAULT_FRAMEWORK = ROOT / "third_party" / "ndsrecomp"
 DEFAULT_WORK = ROOT / "work" / "ndsrecomp"
 MSVC_PATCH = ROOT / "patches" / "ndsrecomp" / "0001-arm-core-msvc-popcount.patch"
+RUNNER_LICENSE_PATCH = (
+    ROOT / "patches" / "ndsrecomp" / "0003-runner-mit-codegen-identity.patch"
+)
 FINDER_RE = re.compile(r"\[finder\] functions=(\d+) \(arm=(\d+) thumb=(\d+)\)")
 
 # Kirby Mass Attack's ARM9 image ends with a backward-LZ descriptor. The boot
@@ -825,9 +828,48 @@ def apply_msvc_patch(framework: Path) -> None:
     print("applied local MSVC popcount patch to arm-recomp-core")
 
 
+def apply_runner_license_patch(framework: Path) -> None:
+    """Keep PolyForm recompiler source out of the GPL-covered runner.
+
+    runner/src/live_overlay.cpp used to include recompiler/src/codegen_identity.h,
+    which is PolyForm Noncommercial 1.0.0. The runner needs only two values, so
+    it now has an MIT-licensed copy under runner/src/ and
+    tests/test_license_boundary.py keeps it in sync. Apply the patch to a fresh
+    submodule; skip it when the local tree already carries the fix.
+    """
+    runner = framework / "runner" / "src"
+    header = runner / "codegen_identity.h"
+    overlay = runner / "live_overlay.cpp"
+    if not overlay.is_file():
+        return
+    text = overlay.read_text(encoding="utf-8", errors="replace")
+    local_include = re.search(
+        r'^\s*#\s*include\s+"codegen_identity\.h"', text, re.MULTILINE)
+    old_include = re.search(
+        r'^\s*#\s*include\s*[<"][^>"]*'
+        r'recompiler/src/codegen_identity\.h[>"]',
+        text, re.MULTILINE)
+    if header.is_file() and local_include and not old_include:
+        return
+    if header.is_file() or local_include:
+        raise RuntimeError(
+            "partial runner codegen-identity fix; restore runner/src/"
+            "codegen_identity.h and live_overlay.cpp together")
+    if not RUNNER_LICENSE_PATCH.is_file():
+        raise RuntimeError(f"missing local patch: {RUNNER_LICENSE_PATCH}")
+    subprocess.run(
+        ["git", "apply", str(RUNNER_LICENSE_PATCH)],
+        cwd=framework,
+        check=True,
+        **no_window(),
+    )
+    print("applied runner MIT codegen identity boundary patch")
+
+
 def build_recompiler(
     framework: Path, build_dir: Path, jobs: int, generator: str | None
 ) -> Path:
+    apply_runner_license_patch(framework)
     apply_msvc_patch(framework)
     if not (framework / "recompiler" / "CMakeLists.txt").is_file():
         raise RuntimeError(f"ndsrecomp framework not found at {framework}")

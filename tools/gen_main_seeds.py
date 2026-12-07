@@ -6,7 +6,7 @@ owned by the static ARM9 main image, and emits an address-only bundle. The
 build still reads the bytes from the player's ROM.
 
 Usage:
-    python tools/gen_main_seeds.py work/decov3/probe-all/tier3-by-bank.json
+    python tools/gen_main_seeds.py <work>/probe-all/tier3-by-bank.json
 """
 from __future__ import annotations
 

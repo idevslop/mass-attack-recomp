@@ -81,6 +81,47 @@ RUNTIME = '''void render(void) {
 }
 '''
 
+CARD_HEADER = '''#define RECOMP_RUNTIME_UI_HAS_TEXT 1
+
+enum {
+    RECOMP_RUNTIME_UI_PRESENTATION_TOUCH_FRIENDLY = UINT32_C(1) << 0,
+};
+'''
+
+CARD_RUNTIME = '''void recomp_runtime_ui_render_argb8888(RecompRuntimeUi *ui, void *pixels,
+                                       int width, int height, int pitch) {
+    if (!ui || !pixels || width <= 0 || height <= 0 || pitch < width * 4)
+        return;
+    if (!ui->open) return;
+    LauncherTheme theme = launcher_theme_by_name(ui->config.theme);
+}
+'''
+
+FULLSCREEN_FRONTEND = '''struct FrontendPresentation {
+    bool separate = false;
+    SDL_Window* windows[2]{};
+};
+
+bool set_window_fullscreen(SDL_Window* window, NdsFullscreenMode mode) {
+    return true;
+}
+
+bool create_presentation(const NdsFrontendOptions& options,
+                         FrontendPresentation& presentation) {
+    // Fullscreen is applied only after both separate-layout windows have their
+    // final placement. The primary combined/top window is deliberately the
+    // sole target so the separate touch window remains usable.
+    if (!set_window_fullscreen(presentation.windows[0], options.fullscreen)) {
+        std::fprintf(stderr, "[sdl] fullscreen (%s) failed: %s\\n",
+                     nds_fullscreen_mode_name(options.fullscreen),
+                     SDL_GetError());
+        destroy_presentation(presentation);
+        return false;
+    }
+    return true;
+}
+'''
+
 
 class RuntimeMenuPatchTests(unittest.TestCase):
     def test_patch_is_idempotent_and_installs_the_menu(self) -> None:
@@ -127,6 +168,64 @@ class RuntimeMenuPatchTests(unittest.TestCase):
             )
             self.assertIn('strcmp(ui->config.theme, "kirby")', runtime)
             self.assertIn("UP/DOWN  LEFT/RIGHT  ENTER", runtime)
+
+    def test_card_layout_patch_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            ui = Path(folder) / "third_party" / "recomp-ui"
+            (ui / "src" / "common").mkdir(parents=True)
+            (ui / "src" / "common" / "launcher_theme.h").write_text(
+                THEME, encoding="utf-8")
+            header = ui / "src" / "recomp_runtime_ui.h"
+            header.write_text(CARD_HEADER, encoding="utf-8")
+            runtime = ui / "src" / "common" / "recomp_runtime_ui.c"
+            runtime.write_text(CARD_RUNTIME, encoding="utf-8")
+
+            build_runner.apply_recomp_ui_patch(ui)
+            first_header = header.read_text(encoding="utf-8")
+            first_runtime = runtime.read_text(encoding="utf-8")
+            build_runner.apply_recomp_ui_patch(ui)
+            second_header = header.read_text(encoding="utf-8")
+            second_runtime = runtime.read_text(encoding="utf-8")
+
+            self.assertEqual(first_header, second_header)
+            self.assertEqual(first_runtime, second_runtime)
+            self.assertIn("RECOMP_RUNTIME_UI_PRESENTATION_CARD_LAYOUT",
+                          first_header)
+            self.assertIn("#define RECOMP_RUNTIME_UI_HAS_CARD_LAYOUT 1",
+                          first_header)
+            self.assertIn('#include "runtime_menu_card_argb.inc"',
+                          first_runtime)
+            self.assertEqual(
+                first_runtime.count("recomp_runtime_ui_render_card_argb("), 1)
+            inc = ui / "src" / "common" / "runtime_menu_card_argb.inc"
+            self.assertTrue(inc.is_file())
+            self.assertIn("static void recomp_runtime_ui_render_card_argb",
+                          inc.read_text(encoding="utf-8"))
+
+    def test_fullscreen_targets_bottom_window_in_separate_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            framework = Path(folder) / "third_party" / "ndsrecomp"
+            src = framework / "runner" / "src"
+            src.mkdir(parents=True)
+            frontend = src / "frontend.cpp"
+            frontend.write_text(FULLSCREEN_FRONTEND, encoding="utf-8")
+
+            build_runner.apply_fullscreen_target_patch(framework)
+            first = frontend.read_text(encoding="utf-8")
+            build_runner.apply_fullscreen_target_patch(framework)
+            second = frontend.read_text(encoding="utf-8")
+
+            self.assertEqual(first, second)
+            self.assertIn(
+                "fullscreen_target(const FrontendPresentation& presentation)",
+                first)
+            self.assertIn("return presentation.windows[1];", first)
+            self.assertIn(
+                "SDL_Window* fullscreen_window = fullscreen_target(presentation);",
+                first,
+            )
+            self.assertIn("SDL_RaiseWindow(fullscreen_window);", first)
+            self.assertEqual(first.count("fullscreen_target("), 2)
 
 
 if __name__ == "__main__":

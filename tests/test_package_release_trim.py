@@ -15,6 +15,31 @@ import package_release  # noqa: E402
 
 
 class ToolchainTrimTests(unittest.TestCase):
+    def test_preserve_toolchain_licenses_is_stable(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            toolchain = Path(folder) / "toolchain"
+            files = {
+                "llvm-mingw/LICENSE.TXT": "llvm",
+                "cmake/doc/cmake/LICENSE.rst": "cmake",
+                "cmake/doc/cmake/cmzstd/LICENSE": "zstd",
+                "SDL3/LICENSE.txt": "sdl",
+            }
+            for relative, text in files.items():
+                path = toolchain / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+
+            copied = package_release.preserve_toolchain_licenses(toolchain)
+            self.assertEqual(copied, len(files))
+            for relative in files:
+                self.assertTrue(
+                    (toolchain / "licenses" / relative).is_file(), relative
+                )
+            # A second packaging pass must not duplicate work.
+            self.assertEqual(
+                package_release.preserve_toolchain_licenses(toolchain), 0
+            )
+
     def test_trim_keeps_core_and_removes_extras(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             toolchain = Path(folder) / "toolchain"

@@ -12,6 +12,8 @@ import argparse
 import contextlib
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -716,9 +718,69 @@ def run() -> int:
     log.pack(side="left", fill="both", expand=True)
     scroll.pack(side="right", fill="y")
 
+    def open_licenses() -> None:
+        files = launcher.license_notice_files()
+        if not files:
+            messagebox.showinfo(
+                "Licenses",
+                "Third-party notices were not found in this installation.",
+                parent=root,
+            )
+            return
+        window = tk.Toplevel(root)
+        window.title("Mass Attack Recomp - Licenses")
+        window.configure(bg=BG)
+        window.geometry("900x700")
+        frame = ttk.Frame(window)
+        frame.pack(fill="both", expand=True, padx=12, pady=12)
+        body = tk.Text(
+            frame,
+            wrap="word",
+            bg=FIELD,
+            fg=INK,
+            insertbackground=INK,
+            relief="flat",
+            padx=10,
+            pady=8,
+            font=(mono, 9),
+        )
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=body.yview)
+        body.configure(yscrollcommand=scroll.set)
+        chunks = []
+        for path in files:
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError as error:
+                text = f"(could not read {path}: {error})"
+            chunks.append(f"===== {path.name} =====\n\n{text}")
+        body.insert("1.0", "\n\n".join(chunks))
+        body.configure(state="disabled")
+        body.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        ttk.Button(window, text="CLOSE", command=window.destroy).pack(
+            pady=(0, 12)
+        )
+
+    def open_mods_folder() -> None:
+        work = Path(work_var.get()) if work_var.get().strip() else launcher.DEFAULT_WORK
+        mods = (work.parent / "mods").resolve()
+        launcher.mod_loader.ensure_mods_folder(mods)
+        if os.name == "nt":
+            os.startfile(mods)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(mods)])
+        else:
+            subprocess.Popen(["xdg-open", str(mods)])
+
     footer = ttk.Frame(outer)
     footer.grid(row=5, column=0, sticky="ew", pady=(10, 0))
     ttk.Label(footer, text="IDEVSLOP / OS", style="Hint.TLabel").pack(side="left")
+    ttk.Button(
+        footer, text="MODS", command=open_mods_folder
+    ).pack(side="left", padx=(12, 0))
+    ttk.Button(
+        footer, text="LICENSES", command=open_licenses
+    ).pack(side="left", padx=(12, 0))
     ttk.Label(
         footer,
         text=f"v{launcher.app_version()}",
@@ -885,7 +947,7 @@ def run() -> int:
         path = filedialog.askopenfilename(
             title="Import a Kirby Mass Attack save",
             filetypes=[
-                ("Kirby Mass Attack save", "*.sav *.duc"),
+                ("Kirby Mass Attack save", "*.sav *.dsv *.duc"),
                 ("All files", "*.*"),
             ],
         )
