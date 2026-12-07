@@ -7,6 +7,8 @@ zstandard==0.26.0; sys_platform == "win32" and python_version >= "3.11"
 zstandard==0.25.0; sys_platform == "win32" and python_version < "3.11"
 pyinstaller==6.22.3
 pyinstaller-hooks-contrib==2026.10
+# tomllib is stdlib on 3.11+; the Linux/macOS PyInstaller build may use 3.10.
+tomli>=2.0; python_version < "3.11"
 ninja>=1.11
 cmake>=3.28
 # Bundled CA store: the frozen macOS app cannot rely on the host OpenSSL paths.

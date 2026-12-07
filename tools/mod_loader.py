@@ -26,8 +26,12 @@ import hashlib
 import shutil
 import struct
 import sys
-import tomllib
 import zlib
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 launcher builds
+    import tomli as tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 

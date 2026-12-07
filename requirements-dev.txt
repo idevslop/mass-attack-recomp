@@ -3,3 +3,5 @@
 # writes PNG captures.
 capstone==5.0.9
 pillow>=11.0
+# mod_loader uses tomllib on 3.11+; keep the tooling importable on 3.10.
+tomli>=2.0; python_version < "3.11"
