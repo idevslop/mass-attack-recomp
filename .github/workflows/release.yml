@@ -225,7 +225,8 @@ jobs:
 
       - name: Smoke-test macOS app bundle
         run: |
-          name="MassAttackRecomp-${{ github.ref_name }}-macOS-${{ matrix.arch }}"
+          tag="${{ github.ref_name }}"
+          name="MassAttackRecomp-${tag#v}-macOS-${{ matrix.arch }}"
           rm -rf work/mac-app
           mkdir -p work/mac-app
           unzip -q "dist/$name.zip" -d work/mac-app
