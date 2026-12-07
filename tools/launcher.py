@@ -625,6 +625,11 @@ def build_needs_rebuild(work: Path) -> bool:
     return not build_is_current(load_build_state(work), None, work)
 
 
+def resolve_mods_dir(args: argparse.Namespace, work: Path) -> Path:
+    """Return the mods folder, tolerating callers that never set ``mods``."""
+    return (getattr(args, "mods", None) or (work.parent / "mods")).resolve()
+
+
 def prepare(args: argparse.Namespace) -> int:
     work = (args.work or DEFAULT_WORK).resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -655,7 +660,7 @@ def prepare(args: argparse.Namespace) -> int:
     # The clean copy is always the input; mods are layered onto the build copy
     # so re-running prepare never applies a patch twice.
     validate_rom(base_rom)
-    mods_dir = (args.mods or (work.parent / "mods")).resolve()
+    mods_dir = resolve_mods_dir(args, work)
     mod_loader.ensure_mods_folder(mods_dir)
     emit_progress(0.04, "Applying mods")
     mod_result = mod_loader.apply_mods(base_rom, copied_rom, mods_dir)

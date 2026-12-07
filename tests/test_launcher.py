@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import tempfile
@@ -44,6 +45,19 @@ class LauncherTests(unittest.TestCase):
             any(action.get("id") == "mods" for action in data["actions"])
         )
         self.assertTrue(data["settings"])
+
+    def test_prepare_namespace_without_mods_uses_default(self) -> None:
+        work = Path("example") / "build"
+        args = argparse.Namespace(game=None, rom=None, work=work)
+        self.assertEqual(
+            launcher.resolve_mods_dir(args, work),
+            (work.parent / "mods").resolve(),
+        )
+        args.mods = Path("custom") / "mods"
+        self.assertEqual(
+            launcher.resolve_mods_dir(args, work),
+            (Path("custom") / "mods").resolve(),
+        )
 
     def test_has_build_requires_manifest_and_runner(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

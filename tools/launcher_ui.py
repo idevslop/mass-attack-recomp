@@ -1128,6 +1128,7 @@ def run() -> int:
             game=Path(rom),
             rom=None,
             work=Path(work_var.get()) if work_var.get().strip() else None,
+            mods=None,
             toolchain=None,
             sdl3_prefix=None,
             recompiler=None,
