@@ -33,6 +33,10 @@ def read_identity(path: Path) -> tuple[int, str]:
     return int(version.group(1)), prefix.group(1)
 
 
+@unittest.skipUnless(
+    (NDSRECOMP / "runner" / "src" / "live_overlay.cpp").is_file(),
+    "ndsrecomp submodule not checked out",
+)
 class LicenseBoundaryTests(unittest.TestCase):
     def test_runner_identity_matches_recompiler(self) -> None:
         self.assertEqual(read_identity(RUNNER_HEADER),
