@@ -23,7 +23,11 @@ PLATFORMS = (
 )
 
 
-def download_table(version: str, repo: str = DEFAULT_REPO) -> str:
+def download_table(
+    version: str,
+    repo: str = DEFAULT_REPO,
+    assets: set[str] | None = None,
+) -> str:
     tag = version if version.startswith("v") else f"v{version}"
     core = tag.lstrip("v")
     base = f"https://github.com/{repo}/releases/download/{tag}"
@@ -35,6 +39,8 @@ def download_table(version: str, repo: str = DEFAULT_REPO) -> str:
     ]
     for label, suffix, kind in PLATFORMS:
         asset = f"MassAttackRecomp-{core}-{suffix}"
+        if assets is not None and asset not in assets:
+            continue
         lines.append(f"| **{label}** | [Download {kind}]({base}/{asset}) |")
     lines += [
         "",
@@ -56,6 +62,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", required=True, help="release tag, e.g. v0.0.18")
     parser.add_argument("--repo", default=DEFAULT_REPO)
     parser.add_argument(
+        "--assets",
+        type=Path,
+        help="only list platforms whose asset exists in this directory",
+    )
+    parser.add_argument(
         "--prepend-to",
         type=Path,
         help="prepend the table to this notes file (skipped if already present)",
@@ -63,7 +74,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, help="write the table to this file")
     args = parser.parse_args(argv)
 
-    table = download_table(args.version, args.repo)
+    assets = None
+    if args.assets is not None:
+        assets = {path.name for path in args.assets.rglob("*") if path.is_file()}
+        tag = args.version if args.version.startswith("v") else f"v{args.version}"
+        core = tag.lstrip("v")
+        present = {
+            asset
+            for _, suffix, _ in PLATFORMS
+            if (asset := f"MassAttackRecomp-{core}-{suffix}") in assets
+        }
+        missing = {
+            f"MassAttackRecomp-{core}-{suffix}"
+            for _, suffix, _ in PLATFORMS
+        } - present
+        if missing:
+            print("omitting missing assets: " + ", ".join(sorted(missing)))
+        assets = present
+
+    table = download_table(args.version, args.repo, assets)
     if args.prepend_to is not None:
         existing = args.prepend_to.read_text(encoding="utf-8")
         if existing.startswith("## Downloads"):

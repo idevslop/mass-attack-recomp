@@ -245,7 +245,12 @@ jobs:
   publish:
     name: Attach release assets
     needs: [windows, linux, macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Publish when the desktop builds that succeeded have artifacts. A missing
+    # platform (for example macOS arm64 runner capacity) must not hide the
+    # release; the notes table only lists assets that were actually built.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.windows.result == 'success' && needs.linux.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check out release notes helper
@@ -276,7 +281,8 @@ jobs:
         run: |
           python3 tools/release_notes.py \
             --version "${{ github.ref_name }}" \
-            --repo "${{ github.repository }}" > /tmp/downloads.md
+            --repo "${{ github.repository }}" \
+            --assets release > /tmp/downloads.md
           gh release view "${{ github.ref_name }}" \
             --json body -q .body > /tmp/body.md
           cat /tmp/downloads.md /tmp/body.md > /tmp/notes.md

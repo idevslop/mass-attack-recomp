@@ -39,6 +39,19 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn("/download/v0.0.18/", table)
         self.assertIn("MassAttackRecomp-0.0.18-Windows-x64-Setup.exe", table)
 
+    def test_missing_assets_are_omitted(self) -> None:
+        assets = {
+            "MassAttackRecomp-0.1.0-Windows-x64-Setup.exe",
+            "MassAttackRecomp-0.1.0-Linux-x64.run",
+            "MassAttackRecomp-0.1.0-macOS-x64.pkg",
+            "MassAttackRecomp-0.1.0-Android-arm64.apk",
+        }
+        table = release_notes.download_table("v0.1.0", assets=assets)
+        self.assertIn("Windows-x64-Setup.exe", table)
+        self.assertIn("macOS-x64.pkg", table)
+        self.assertNotIn("macOS-arm64.pkg", table)
+        self.assertNotIn("macOS Apple Silicon", table)
+
 
 if __name__ == "__main__":
     unittest.main()
