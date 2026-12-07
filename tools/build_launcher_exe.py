@@ -147,6 +147,11 @@ def build_windows_nuitka(version: str, version_file: Path) -> Path:
     return launcher
 
 
+def pyinstaller_layout() -> str:
+    """macOS uses the proven onefile app; Linux keeps the onedir folder."""
+    return "--onefile" if IS_MACOS else "--onedir"
+
+
 def build_pyinstaller(version_file: Path) -> Path:
     try:
         import PyInstaller  # noqa: F401
@@ -162,10 +167,18 @@ def build_pyinstaller(version_file: Path) -> Path:
         "PyInstaller",
         "--noconfirm",
         "--clean",
-        "--onedir",
+        # macOS keeps the onefile launcher the 0.0.17 app used. Wrapping a
+        # PyInstaller onedir folder in Contents/MacOS breaks the app bundle.
+        pyinstaller_layout(),
         "--name",
         "MassAttackLauncher",
     ]
+    if IS_MACOS:
+        stale = DIST / "MassAttackLauncher"
+        if stale.is_dir():
+            shutil.rmtree(stale, ignore_errors=True)
+        elif stale.is_file():
+            stale.unlink()
     if IS_MACOS and (ROOT / "assets" / "MassAttackLauncher.icns").is_file():
         command += ["--icon", str(ROOT / "assets" / "MassAttackLauncher.icns")]
     command += [
@@ -190,6 +203,8 @@ def build_pyinstaller(version_file: Path) -> Path:
     if IS_MACOS:
         env.setdefault("MACOSX_DEPLOYMENT_TARGET", "12.0")
     subprocess.run(command, cwd=ROOT, check=True, env=env)
+    if IS_MACOS:
+        return DIST / LAUNCHER_NAME
     return DIST / "MassAttackLauncher" / LAUNCHER_NAME
 
 

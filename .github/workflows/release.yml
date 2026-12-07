@@ -223,6 +223,15 @@ jobs:
             --arch "${{ matrix.arch }}" \
             --out dist
 
+      - name: Smoke-test macOS app bundle
+        run: |
+          name="MassAttackRecomp-${{ github.ref_name }}-macOS-${{ matrix.arch }}"
+          rm -rf work/mac-app
+          mkdir -p work/mac-app
+          unzip -q "dist/$name.zip" -d work/mac-app
+          "./work/mac-app/Mass Attack Recomp.app/Contents/MacOS/MassAttackLauncher" \
+            --prepare --dry-run --game work/fake-usa.nds --work work/fake-usa-app
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

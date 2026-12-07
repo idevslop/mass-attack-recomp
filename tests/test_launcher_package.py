@@ -45,6 +45,38 @@ class LauncherPackagingTests(unittest.TestCase):
                     launcher._frozen_root(), Path(folder).resolve()
                 )
 
+    def test_macos_pyinstaller_is_onefile(self) -> None:
+        from unittest import mock
+
+        with mock.patch.object(build_launcher_exe, "IS_MACOS", True):
+            self.assertEqual(
+                build_launcher_exe.pyinstaller_layout(), "--onefile"
+            )
+        with mock.patch.object(build_launcher_exe, "IS_MACOS", False):
+            self.assertEqual(
+                build_launcher_exe.pyinstaller_layout(), "--onedir"
+            )
+
+    def test_frozen_data_root_prefers_the_release_folder(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as folder:
+            release = Path(folder) / "release"
+            (release / "third_party" / "ndsrecomp").mkdir(parents=True)
+            (release / "patches" / "ndsrecomp").mkdir(parents=True)
+            exe = release / "MassAttackLauncher"
+            exe.write_text("bin", encoding="utf-8")
+            with mock.patch.object(
+                runtime_paths, "_PYINSTALLER", True
+            ), mock.patch.object(
+                runtime_paths, "_COMPILED", None
+            ), mock.patch.object(
+                runtime_paths.sys, "executable", str(exe)
+            ):
+                self.assertEqual(
+                    runtime_paths.data_root().resolve(), release.resolve()
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
