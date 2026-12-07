@@ -1,35 +1,74 @@
-﻿name: release macOS arm64 (manual)
+﻿name: release macOS arm64
 
-# Manual fallback for when the arm64 leg of release.yml cannot get a hosted
-# macos-15 runner. Dispatches against main but checks out the release tag.
+# Hosted arm64 capacity is intermittent, so this workflow retries on an hourly
+# schedule. Once the package is attached to the release the check job skips all
+# further builds. It can also be dispatched manually for another tag.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build, e.g. v0.1.0
+        description: Release tag to build
         required: true
-        default: v0.1.0
+        default: v0.1.1
       runner:
         description: macOS arm64 runner label
         required: true
         type: choice
-        default: macos-26
+        default: macos-15
         options:
-          - macos-26
           - macos-15
+          - macos-26
+      attach:
+        description: Upload the package and update the release notes
+        required: true
+        type: boolean
+        default: true
+  schedule:
+    - cron: "0 * * * *"
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-macos-arm64
+  cancel-in-progress: false
+
 jobs:
+  check:
+    name: Check arm64 package
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.lookup.outputs.present }}
+    steps:
+      - name: Look for an existing arm64 package
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || 'v0.1.1' }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json assets \
+              --jq '.assets[].name' 2>/dev/null \
+              | grep -q 'MassAttackRecomp-.*-macOS-arm64.pkg'; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "$TAG already has an arm64 package"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "$TAG needs an arm64 package"
+          fi
+
   macos-arm64:
-    name: macOS arm64 (${{ inputs.tag }})
-    runs-on: ${{ inputs.runner }}
+    name: macOS arm64 (${{ inputs.tag || 'v0.1.1' }})
+    needs: check
+    if: needs.check.outputs.present == 'false'
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    env:
+      TAG: ${{ inputs.tag || 'v0.1.1' }}
     steps:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || 'v0.1.1' }}
           submodules: recursive
 
       - name: Set up Python
@@ -51,11 +90,11 @@ jobs:
         run: python tools/fetch_sdl3.py
 
       - name: Build MassAttackLauncher
-        run: python tools/build_launcher_exe.py --version "${{ inputs.tag }}"
+        run: python tools/build_launcher_exe.py --version "$TAG"
 
       - name: Package release folder
         run: |
-          name="MassAttackRecomp-${{ inputs.tag }}-macOS-arm64"
+          name="MassAttackRecomp-$TAG-macOS-arm64"
           python tools/package_release.py \
             --out "dist/$name" \
             --sdl3-prefix "work/toolchains/SDL3-3.4.10" \
@@ -63,24 +102,23 @@ jobs:
 
       - name: Smoke-test packaged launcher
         run: |
-          name="MassAttackRecomp-${{ inputs.tag }}-macOS-arm64"
+          name="MassAttackRecomp-$TAG-macOS-arm64"
           python -c "from pathlib import Path; p=Path('work/fake-usa.nds'); p.parent.mkdir(parents=True, exist_ok=True); d=bytearray(512); d[0x0C:0x10]=b'TADE'; p.write_bytes(d)"
           "./dist/$name/MassAttackLauncher" --prepare --dry-run --game work/fake-usa.nds --work work/fake-usa
 
       - name: Build macOS installer
         run: |
-          name="MassAttackRecomp-${{ inputs.tag }}-macOS-arm64"
+          name="MassAttackRecomp-$TAG-macOS-arm64"
           python tools/build_installer.py \
             --kind macos \
             --release "dist/$name" \
-            --version "${{ inputs.tag }}" \
+            --version "$TAG" \
             --arch arm64 \
             --out dist
 
       - name: Smoke-test macOS app bundle
         run: |
-          tag="${{ inputs.tag }}"
-          name="MassAttackRecomp-${tag#v}-macOS-arm64"
+          name="MassAttackRecomp-${TAG#v}-macOS-arm64"
           rm -rf work/mac-app
           mkdir -p work/mac-app
           unzip -q "dist/$name.zip" -d work/mac-app
@@ -95,3 +133,59 @@ jobs:
             dist/*.pkg
             dist/*.zip
           if-no-files-found: error
+
+      - name: Attach to the release
+        if: github.event_name == 'schedule' || inputs.attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" dist/*.pkg dist/*.zip --clobber
+          python3 - "$TAG" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          tag = sys.argv[1]
+          core = tag.lstrip("v")
+          repo = os.environ["GITHUB_REPOSITORY"]
+          pkg = f"MassAttackRecomp-{core}-macOS-arm64.pkg"
+          assets = json.loads(subprocess.check_output(
+              ["gh", "release", "view", tag, "--json", "assets"], text=True))
+          if pkg not in {asset["name"] for asset in assets["assets"]}:
+              raise SystemExit(f"{pkg} is not attached")
+          body = subprocess.check_output(
+              ["gh", "release", "view", tag, "--json", "body", "--jq", ".body"],
+              text=True)
+          row = (
+              "| **macOS Apple Silicon** | [Download .pkg]"
+              f"(https://github.com/{repo}/releases/download/{tag}/{pkg}) |")
+          lines = body.splitlines()
+          if row not in lines:
+              for index, line in enumerate(lines):
+                  if "macOS-x64.pkg" in line:
+                      lines.insert(index + 1, row)
+                      break
+              else:
+                  raise SystemExit("macOS Intel row not found")
+          cleaned = []
+          skipping = False
+          for line in lines:
+              if line.startswith("- **macOS Apple Silicon:**"):
+                  skipping = True
+                  continue
+              if skipping:
+                  if line.startswith("- ") or line.startswith("#"):
+                      skipping = False
+                  else:
+                      continue
+              cleaned.append(line)
+          notes = Path("/tmp/arm64-notes.md")
+          notes.write_text("\n".join(cleaned) + "\n", encoding="utf-8")
+          subprocess.run(
+              ["gh", "release", "edit", tag, "--notes-file", str(notes)],
+              check=True)
+          print(f"attached {pkg} and updated the release notes")
+          PY
