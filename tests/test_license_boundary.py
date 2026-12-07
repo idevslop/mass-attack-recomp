@@ -9,8 +9,10 @@ PolyForm source must not be compiled into the runner.
 
 from __future__ import annotations
 
+import io
 import re
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,10 +20,36 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NDSRECOMP = ROOT / "third_party" / "ndsrecomp"
 RECOMPILER_HEADER = NDSRECOMP / "recompiler" / "src" / "codegen_identity.h"
-RUNNER_HEADER = NDSRECOMP / "runner" / "src" / "codegen_identity.h"
 RUNNER_SRC = NDSRECOMP / "runner" / "src"
+BOUNDARY_PATCH = (
+    ROOT / "patches" / "ndsrecomp" / "0003-runner-mit-codegen-identity.patch"
+)
 POLYFORM_DIRS = ("recompiler/src", "recompiler/finder")
 MIT_DIRS = ("recompiler/armv4t", "recompiler/support")
+
+
+def patched_runner_src(destination: Path) -> Path:
+    """Export the pinned runner sources, then apply the MIT boundary patch.
+
+    CI checks out the pinned ndsrecomp submodule, so the boundary fix exists
+    only after the build tooling applies ``0003``. Tests must validate that
+    patched tree, never a dirty local checkout that already carries the fix.
+    """
+    archive = subprocess.run(
+        ["git", "-C", str(NDSRECOMP), "archive", "HEAD", "runner/src"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        try:
+            tar.extractall(destination, filter="data")
+        except TypeError:  # Python < 3.12
+            tar.extractall(destination)
+    source = destination / "runner" / "src"
+    subprocess.run(["git", "init", "-q"], cwd=destination, check=True)
+    subprocess.run(["git", "apply", str(BOUNDARY_PATCH)],
+                   cwd=destination, check=True)
+    return source
 
 
 def read_identity(path: Path) -> tuple[int, str]:
@@ -38,18 +66,29 @@ def read_identity(path: Path) -> tuple[int, str]:
     "ndsrecomp submodule not checked out",
 )
 class LicenseBoundaryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._folder = tempfile.TemporaryDirectory()
+        cls.runner_src = patched_runner_src(Path(cls._folder.name))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._folder.cleanup()
+
     def test_runner_identity_matches_recompiler(self) -> None:
-        self.assertEqual(read_identity(RUNNER_HEADER),
-                         read_identity(RECOMPILER_HEADER))
+        self.assertEqual(
+            read_identity(self.runner_src / "codegen_identity.h"),
+            read_identity(RECOMPILER_HEADER))
 
     def test_runner_identity_header_is_mit(self) -> None:
-        text = RUNNER_HEADER.read_text(encoding="utf-8")
+        text = (self.runner_src / "codegen_identity.h").read_text(
+            encoding="utf-8")
         self.assertIn("SPDX-License-Identifier: MIT", text)
 
     def test_runner_does_not_include_polyform_source(self) -> None:
         offenders: list[str] = []
         include = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
-        for source in sorted(RUNNER_SRC.rglob("*")):
+        for source in sorted(self.runner_src.rglob("*")):
             if source.suffix not in {".c", ".cc", ".cpp", ".h", ".hpp"}:
                 continue
             for number, line in enumerate(
@@ -60,11 +99,14 @@ class LicenseBoundaryTests(unittest.TestCase):
                     continue
                 target = match.group(1).replace("\\", "/")
                 if any(fragment in target for fragment in POLYFORM_DIRS):
-                    offenders.append(f"{source.relative_to(ROOT)}:{number}: {target}")
+                    offenders.append(
+                        f"{source.relative_to(self.runner_src)}:"
+                        f"{number}: {target}")
         self.assertEqual(offenders, [], "PolyForm source included by the runner")
 
     def test_live_overlay_uses_runner_local_header(self) -> None:
-        text = (RUNNER_SRC / "live_overlay.cpp").read_text(encoding="utf-8")
+        text = (self.runner_src / "live_overlay.cpp").read_text(
+            encoding="utf-8")
         self.assertIn('#include "codegen_identity.h"', text)
         self.assertIsNone(
             re.search(r'^\s*#\s*include\s*[<"][^>"]*'

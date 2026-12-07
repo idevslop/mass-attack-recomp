@@ -11,6 +11,7 @@ Every release starts with this table, followed by a short note that the
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 DEFAULT_REPO = "idevslop/mass-attack-recomp"
@@ -89,7 +90,8 @@ def main(argv: list[str] | None = None) -> int:
             for _, suffix, _ in PLATFORMS
         } - present
         if missing:
-            print("omitting missing assets: " + ", ".join(sorted(missing)))
+            print("omitting missing assets: " + ", ".join(sorted(missing)),
+                  file=sys.stderr)
         assets = present
 
     table = download_table(args.version, args.repo, assets)
