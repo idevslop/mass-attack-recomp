@@ -1,4 +1,4 @@
-name: release
+﻿name: release
 
 on:
   push:
@@ -166,7 +166,7 @@ jobs:
     runs-on: macos-15-intel
     env:
       ARCH: x64
-    steps: &macos-steps
+    steps:
       - name: Check out with submodules
         uses: actions/checkout@v4
         with:
@@ -236,22 +236,16 @@ jobs:
             dist/*.zip
           if-no-files-found: error
 
-  macos-arm64:
-    name: macOS release (arm64)
-    # Hosted arm64 capacity can be exhausted for hours. Never fail the release
-    # or hold publishing hostage while this optional leg waits for a runner.
-    continue-on-error: true
-    runs-on: macos-15
-    env:
-      ARCH: arm64
-    steps: *macos-steps
-
   publish:
     name: Attach release assets
+    # The optional macOS arm64 build lives in release-macos-arm64.yml. Hosted
+    # arm64 capacity is often exhausted for hours, and a cancelled leg would
+    # fail the whole tag run, so it is dispatched manually and attached when it
+    # succeeds.
     needs: [windows, linux, macos-x64]
     # Publish when the desktop builds that succeeded have artifacts. A missing
-    # platform (for example macOS arm64 runner capacity) must not hide the
-    # release; the notes table only lists assets that were actually built.
+    # platform must not hide the release; the notes table only lists assets
+    # that were actually built.
     if: >-
       always() && startsWith(github.ref, 'refs/tags/v') &&
       needs.windows.result == 'success' && needs.linux.result == 'success'
