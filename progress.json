@@ -79,7 +79,7 @@
       "label": "USA release",
       "percent": 80,
       "state": "active",
-      "note": "USA playable; v0.0.19 and v0.0.20 tagged and released (2026-12-06); v0.1.0 desktop + Android release; Windows, Linux and macOS x64 artifacts built; mobile-style in-game menu, separate-window bottom-screen fullscreen, mods folder with IPS/BPS loader, save .dsv conversion, GPL/PolyForm notices in every artifact, LICENSES views and Android source snapshot done; full completion/medal sweep and gameplay audits remain"
+      "note": "USA playable; v0.0.19, v0.0.20, v0.1.0 and the v0.1.1 rebuild hotfix are released; Windows, Linux, macOS x64 and Android artifacts built; mobile-style in-game menu, separate-window bottom-screen fullscreen, mods folder with IPS/BPS loader, save .dsv conversion, GPL/PolyForm notices in every artifact, LICENSES views and Android source snapshot done; full completion/medal sweep and gameplay audits remain"
     }
   ]
 }

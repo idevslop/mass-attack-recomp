@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Build and launch Mass Attack Recomp from the player's own ROM.
 
 Two command-line modes are what ``recomplauncher.json`` calls:
@@ -97,7 +97,7 @@ CODEGEN_SOURCE_FILES = (
 )
 # Fallback for source runs. Packaged builds read launcher-version.txt, which
 # build_launcher_exe.py fills from the release tag.
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 
 
 def default_work() -> Path:
