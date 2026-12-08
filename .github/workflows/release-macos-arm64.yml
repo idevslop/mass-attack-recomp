@@ -87,8 +87,18 @@ jobs:
       - name: Build SDL3
         run: python tools/fetch_sdl3.py
 
+      - name: Set up Tk-enabled launcher Python
+        run: |
+          brew install python@3.12 python-tk@3.12
+          python_bin="$(brew --prefix python@3.12)/bin/python3.12"
+          "$python_bin" -c "import tkinter; print('Tk', tkinter.TkVersion)"
+          "$python_bin" -m venv "$RUNNER_TEMP/launcher-venv"
+          "$RUNNER_TEMP/launcher-venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/launcher-venv/bin/python" -m pip install -r requirements-launcher.txt
+
       - name: Build MassAttackLauncher
-        run: python tools/build_launcher_exe.py --version "$TAG"
+        run: |
+          "$RUNNER_TEMP/launcher-venv/bin/python" tools/build_launcher_exe.py --version "$TAG"
 
       - name: Package release folder
         run: |
@@ -102,6 +112,7 @@ jobs:
         run: |
           name="MassAttackRecomp-$TAG-macOS-arm64"
           python -c "from pathlib import Path; p=Path('work/fake-usa.nds'); p.parent.mkdir(parents=True, exist_ok=True); d=bytearray(512); d[0x0C:0x10]=b'TADE'; p.write_bytes(d)"
+          "./dist/$name/MassAttackLauncher" --check-tk
           "./dist/$name/MassAttackLauncher" --prepare --dry-run --game work/fake-usa.nds --work work/fake-usa
 
       - name: Build macOS installer
@@ -120,6 +131,7 @@ jobs:
           rm -rf work/mac-app
           mkdir -p work/mac-app
           unzip -q "dist/$name.zip" -d work/mac-app
+          "./work/mac-app/Mass Attack Recomp.app/Contents/MacOS/MassAttackLauncher" --check-tk
           "./work/mac-app/Mass Attack Recomp.app/Contents/MacOS/MassAttackLauncher" \
             --prepare --dry-run --game work/fake-usa.nds --work work/fake-usa-app
 

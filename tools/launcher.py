@@ -962,11 +962,28 @@ def main(argv: list[str] | None = None) -> int:
         "--dry-run", action="store_true", help="print the build/launch commands only"
     )
     parser.add_argument(
+        "--check-tk",
+        action="store_true",
+        help="verify Tkinter is available (packaging diagnostic)",
+    )
+    parser.add_argument(
         "extra",
         nargs=argparse.REMAINDER,
         help="runner arguments after -- (display, stylus, bindings)",
     )
     args, unknown = parser.parse_known_args(argv)
+
+    if args.check_tk:
+        try:
+            import tkinter
+        except Exception as error:
+            print(
+                f"tkinter unavailable: {type(error).__name__}: {error}",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"tkinter {tkinter.TkVersion}")
+        return 0
 
     log_base = (
         Path(os.environ["RECOMPLAUNCHER_DATA"])

@@ -67,6 +67,45 @@ def write_version_file(version: str) -> Path:
     return version_file
 
 
+def ensure_tkinter() -> None:
+    """Fail before packaging when the build Python cannot import Tk.
+
+    ``launcher_ui`` imports ``tkinter`` at module import time. A PyInstaller
+    build made with a Python that lacks Tk therefore succeeds, but the frozen
+    GUI exits with ``ModuleNotFoundError: No module named 'tkinter'``.
+    """
+    try:
+        import tkinter
+    except Exception as error:
+        raise SystemExit(
+            "Tkinter is required to build the desktop launcher.\n"
+            f"  {type(error).__name__}: {error}\n"
+            "macOS: brew install python-tk@3.12 (match the build Python)\n"
+            "Debian/Ubuntu: sudo apt-get install python3-tk\n"
+            "Windows: use a python.org Python with the Tcl/Tk option.\n"
+            "Rebuild with that interpreter after installing Tk."
+        )
+    print(f"tkinter: {tkinter.TkVersion}")
+
+
+def verify_packaged_tk(launcher: Path) -> None:
+    """Check that the frozen launcher can import Tk before publishing it."""
+    result = subprocess.run(
+        [str(launcher), "--check-tk"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        timeout=120,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        raise SystemExit(
+            "packaged launcher cannot import tkinter; refusing to publish it.\n"
+            + (detail if detail else "no diagnostic output")
+        )
+    print(f"tkinter check: {(result.stdout or '').strip()}")
+
+
 def build_windows_nuitka(version: str, version_file: Path) -> Path:
     try:
         import nuitka  # noqa: F401
@@ -192,6 +231,20 @@ def build_pyinstaller(version_file: Path) -> Path:
         f"{version_file}{';' if os.name == 'nt' else ':'}assets",
         "--paths",
         str(TOOLS),
+        # launcher_ui imports these at module scope; collect them explicitly so
+        # a future refactor cannot silently drop the GUI's Tk support.
+        "--hidden-import",
+        "tkinter",
+        "--hidden-import",
+        "tkinter.ttk",
+        "--hidden-import",
+        "tkinter.filedialog",
+        "--hidden-import",
+        "tkinter.font",
+        "--hidden-import",
+        "tkinter.messagebox",
+        "--collect-all",
+        "tkinter",
         # The frozen macOS app cannot rely on the host OpenSSL CA paths.
         "--hidden-import",
         "certifi",
@@ -216,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    ensure_tkinter()
     version = release_version(args.version)
     version_file = write_version_file(version)
 
@@ -223,6 +277,8 @@ def main(argv: list[str] | None = None) -> int:
         launcher = build_windows_nuitka(version, version_file)
     else:
         launcher = build_pyinstaller(version_file)
+
+    verify_packaged_tk(launcher)
 
     manifest = ROOT / "recomplauncher.json"
     if manifest.is_file():

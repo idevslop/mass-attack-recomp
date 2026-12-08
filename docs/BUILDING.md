@@ -193,11 +193,22 @@ python -m pip install -r requirements-launcher.txt
 python tools/build_launcher_exe.py
 ```
 
+The desktop launcher is a Tk application, so the build Python must be able to
+`import tkinter`:
+
+- macOS (Homebrew): `brew install python-tk@3.12` (match the build Python).
+- Debian/Ubuntu: `sudo apt-get install python3-tk`.
+- Windows: use a python.org Python with the Tcl/Tk option.
+
+`tools/build_launcher_exe.py` fails before packaging when Tk is missing and
+runs the frozen launcher's `--check-tk` self-test before reporting success.
+
 This produces a single executable on Windows: `dist/MassAttackLauncher.exe`. It uses
 Nuitka onefile and unpacks once into a persistent cache under
 `%LOCALAPPDATA%\idevslop\Mass Attack Recomp\`, so antivirus and temp
-cleaners cannot delete `python312.dll` mid-launch. Linux and macOS build
-`dist/MassAttackLauncher/MassAttackLauncher` with PyInstaller (folder plus `_internal/`).
+cleaners cannot delete `python312.dll` mid-launch. Linux builds
+`dist/MassAttackLauncher/MassAttackLauncher` with PyInstaller (folder plus
+`_internal/`); macOS builds the onefile `dist/MassAttackLauncher`.
 `tools/package_release.py` copies whichever layout was produced. One program
 does both sides: `--prepare` prints `progress ...` lines for launchers, and the
 no-argument desktop window never shows a console (the GUI-subsystem launcher
