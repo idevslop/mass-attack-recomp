@@ -57,7 +57,11 @@ class DispatchCachePatchTests(unittest.TestCase):
             build_runner.apply_bank_compile_patch(framework)
             text = cmake.read_text(encoding="utf-8")
             self.assertEqual(text.count(build_runner.BANK_DEBUG_MARKER), 1)
-            self.assertIn("target_compile_options(nds_banks PRIVATE -g0)", text)
+            self.assertIn(
+                "target_compile_options(nds_banks PRIVATE -g0 "
+                "-Wno-unused-label)",
+                text,
+            )
             build_runner.apply_bank_compile_patch(framework)
             self.assertEqual(
                 cmake.read_text(encoding="utf-8").count(

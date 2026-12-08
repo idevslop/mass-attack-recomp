@@ -153,10 +153,30 @@ python tools/build_runner.py --toolchain "C:/path/to/llvm-mingw/bin" ^
 python tools/play.py
 ```
 
+`build_runner.py` defaults to `--renderer auto`: the compute renderer is
+enabled on Windows and Linux and software 3D is kept on macOS, whose OpenGL
+implementation is below 4.3. Pass `--renderer software` to force software or
+`--renderer compute` to require the accelerated path. The selected renderer is
+recorded in `work/ndsrecomp/build-info.json`.
+
+The runner accepts `--screen-layout side_by_side` for a single-window
+side-by-side layout; stacked and separate two-window layouts remain available.
+
+`--jobs` sizes both Ninja and ndsrecomp's compiler pool, including the
+generated banks. The framework's upstream default caps generated compiles at
+four processes, which can leave most of a desktop CPU idle on a first build.
+The desktop launcher also generates independent banks with up to eight workers.
+
 `play.py` reads the ROM path and bank layout from the generated manifest. It
 saves to `work/ndsrecomp/state/kirby.sav` by default; add `--no-save` for a
 clean run. Use `--freebios` for the FreeBIOS + generated-firmware direct-boot
 path.
+
+`work/<name>/runner` is a disposable build directory. `build_runner.py`
+recreates it on every run, which also avoids stale CMake/Ninja or compiler
+paths after the toolchain moves. If you invoke CMake directly and see a cached
+`ninja.exe` path that no longer exists, delete that directory and rerun
+`build_runner.py`.
 
 `build_runner.py` copies `SDL3.dll`, `libc++.dll` and `libunwind.dll` next to
 the runner and records the toolchain/SDL paths in

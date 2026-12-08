@@ -35,6 +35,36 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
+  desktop-runner:
+    name: desktop runner (headless)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build clang lld \
+            libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev \
+            libegl1-mesa-dev libgles2-mesa-dev libasound2-dev libpulse-dev \
+            libudev-dev libdbus-1-dev libfontconfig1-dev libfreetype6-dev \
+            libharfbuzz-dev libpng-dev libjpeg-dev libtiff-dev libwebp-dev
+
+      - name: Build SDL3
+        run: python3 tools/fetch_sdl3.py
+
+      - name: Build headless runner with compute renderer
+        run: |
+          python3 tools/ci_headless_runner.py \
+            --work work/ci-runner \
+            --sdl3-prefix work/toolchains/SDL3-3.4.10 \
+            --renderer compute --jobs 4
+
   python:
     name: python tools
     runs-on: ubuntu-latest

@@ -82,7 +82,7 @@ EUROPE_ROM_MESSAGE = (
 # Codegen version: bump ONLY when the generated banks, the runner, the
 # recompiler, or the seed/decoder logic changes. UI-only launcher releases keep
 # this value so they do not force a rebuild.
-LAUNCHER_VERSION = "0.2.8"
+LAUNCHER_VERSION = "0.2.9"
 # Files whose contents change the generated code. Frozen builds cover these with
 # LAUNCHER_VERSION; source runs hash them directly.
 CODEGEN_SOURCE_FILES = (
@@ -97,7 +97,7 @@ CODEGEN_SOURCE_FILES = (
 )
 # Fallback for source runs. Packaged builds read launcher-version.txt, which
 # build_launcher_exe.py fills from the release tag.
-APP_VERSION = "0.1.1"
+APP_VERSION = "0.1.2"
 
 
 def default_work() -> Path:
@@ -722,6 +722,10 @@ def prepare(args: argparse.Namespace) -> int:
         str(work),
         "--bios-dir",
         str(bios_dir),
+        # Bank generation is independent per overlay; the tool's conservative
+        # default is 4 workers, which leaves desktop CPUs idle on first build.
+        "--bank-jobs",
+        str(max(1, min(8, args.jobs))),
     ]
     if args.overlays:
         generate.append("--overlays")

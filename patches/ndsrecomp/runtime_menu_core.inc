@@ -25,7 +25,7 @@ struct RuntimeMenuState {
 };
 
 static const char* const kKmaLayoutChoices[] = {
-    "Stacked", "Side by side"};
+    "Stacked", "Side by side (one window)", "Separate windows"};
 static const char* const kKmaFullscreenChoices[] = {
     "Windowed", "Borderless", "Exclusive"};
 static const char* const kKmaTextureChoices[] = {"1x", "2x", "4x"};
@@ -158,9 +158,12 @@ static void kma_persist_launcher_settings(const NdsFrontendOptions& options) {
     }
     if (text.find('{') == std::string::npos) text = "{\n}\n";
 
-    const bool separate = options.screen_layout == NdsScreenLayout::Separate;
+    const char* layout = options.screen_layout == NdsScreenLayout::Separate
+        ? "separate"
+        : options.screen_layout == NdsScreenLayout::SideBySide
+            ? "side_by_side" : "stacked";
     const char* fullscreen = nds_fullscreen_mode_name(options.fullscreen);
-    kma_set_json_string(text, "layout", separate ? "separate" : "stacked");
+    kma_set_json_string(text, "layout", layout);
     const uint8_t fallback_scale =
         options.window_scale ? options.window_scale : 2;
     kma_set_json_string(text, "window_scale",
@@ -211,7 +214,9 @@ int runtime_menu_get_value(void* context, const RecompRuntimeUiItem* item,
     const NdsFrontendOptions& options = *state->options;
     const char* key = item->key ? item->key : "";
     if (std::strcmp(key, "display.layout") == 0) {
-        *value_out = options.screen_layout == NdsScreenLayout::Separate;
+        *value_out = options.screen_layout == NdsScreenLayout::Separate
+            ? 2
+            : options.screen_layout == NdsScreenLayout::SideBySide ? 1 : 0;
         return 1;
     }
     if (std::strcmp(key, "display.window_scale") == 0) {
@@ -280,10 +285,11 @@ int runtime_menu_set_value(void* context, const RecompRuntimeUiItem* item,
     NdsFrontendOptions& options = *state->options;
     const char* key = item->key ? item->key : "";
     if (std::strcmp(key, "display.layout") == 0) {
-        if (value < 0 || value > 1) return 0;
+        if (value < 0 || value > 2) return 0;
         state->previous_layout = options.screen_layout;
-        options.screen_layout = value ? NdsScreenLayout::Separate
-                                      : NdsScreenLayout::Stacked;
+        options.screen_layout = value == 2 ? NdsScreenLayout::Separate
+            : value == 1 ? NdsScreenLayout::SideBySide
+                         : NdsScreenLayout::Stacked;
         state->apply_flags |= kRuntimeApplyLayout;
         return 1;
     }
@@ -417,8 +423,9 @@ void runtime_menu_save(void* context) {
 RecompRuntimeUi* kma_create_runtime_menu(RuntimeMenuState& state) {
     static const RecompRuntimeUiItem items[] = {
         {"display.layout", "Display", "Screen layout",
-         "Stacked or side by side.", RECOMP_RUNTIME_UI_CHOICE,
-         0, 1, 1, kKmaLayoutChoices, 2, nullptr},
+         "Stacked, one-window side by side, or separate windows.",
+         RECOMP_RUNTIME_UI_CHOICE,
+         0, 2, 1, kKmaLayoutChoices, 3, nullptr},
         {"display.window_scale", "Display", "Window scale",
          "Stacked-layout window size.", RECOMP_RUNTIME_UI_INT,
          1, 4, 1, nullptr, 0, nullptr},

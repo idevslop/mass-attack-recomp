@@ -301,7 +301,11 @@ def run() -> int:
     )
     fullscreen_var = tk.StringVar(value=settings.get("fullscreen", "off"))
     supersample_var = tk.StringVar(value=settings.get("supersampling", "1"))
-    upscale_var = tk.StringVar(value=settings.get("texture_upscale", "2"))
+    upscale_var = tk.StringVar(
+        value=settings.get(
+            "texture_upscale", "1" if sys.platform == "darwin" else "2"
+        )
+    )
     aa_var = tk.StringVar(value=settings.get("antialiasing", "0"))
     stylus_var = tk.StringVar(value=settings.get("virtual_stylus", "on"))
     keyboard_var = tk.StringVar(value=settings.get("keyboard_bindings", ""))
@@ -553,7 +557,8 @@ def run() -> int:
     def render_display_grid(*_) -> None:
         for child in display_grid.winfo_children():
             child.destroy()
-        pairs = [("Screen layout", layout_var, ["stacked", "separate"])]
+        pairs = [("Screen layout", layout_var,
+                  ["stacked", "side_by_side", "separate"])]
         if layout_var.get() == "separate":
             pairs += [
                 ("Top scale", top_scale_var, ["1", "2", "3", "4"]),
@@ -772,11 +777,25 @@ def run() -> int:
         else:
             subprocess.Popen(["xdg-open", str(mods)])
 
+    def open_logs_folder() -> None:
+        work = Path(work_var.get()) if work_var.get().strip() else launcher.DEFAULT_WORK
+        logs = (work / "logs").resolve()
+        logs.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            os.startfile(logs)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(logs)])
+        else:
+            subprocess.Popen(["xdg-open", str(logs)])
+
     footer = ttk.Frame(outer)
     footer.grid(row=5, column=0, sticky="ew", pady=(10, 0))
     ttk.Label(footer, text="IDEVSLOP / OS", style="Hint.TLabel").pack(side="left")
     ttk.Button(
         footer, text="MODS", command=open_mods_folder
+    ).pack(side="left", padx=(12, 0))
+    ttk.Button(
+        footer, text="LOGS", command=open_logs_folder
     ).pack(side="left", padx=(12, 0))
     ttk.Button(
         footer, text="LICENSES", command=open_licenses

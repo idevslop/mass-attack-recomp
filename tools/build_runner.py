@@ -75,10 +75,27 @@ def find_toolchain(explicit: Path | None) -> Path:
 
 
 def compiler_paths(toolchain: Path) -> tuple[Path, Path]:
+    toolchain = toolchain.resolve()
     if (toolchain / "clang++").is_file() or (toolchain / "clang++.exe").is_file():
         suffix = ".exe" if os.name == "nt" else ""
         return toolchain / f"clang{suffix}", toolchain / f"clang++{suffix}"
     return toolchain / "gcc", toolchain / "g++"
+
+
+def sdl3_config_dir(prefix: Path) -> Path | None:
+    """Find the directory containing SDL3Config.cmake under an SDK prefix."""
+    candidates = (
+        prefix / "x86_64-w64-mingw32" / "lib" / "cmake" / "SDL3"
+        / "SDL3Config.cmake",
+        prefix / "lib" / "cmake" / "SDL3" / "SDL3Config.cmake",
+        prefix / "cmake" / "SDL3Config.cmake",
+    )
+    for config in candidates:
+        if config.is_file():
+            return config.parent
+    for config in prefix.rglob("SDL3Config.cmake"):
+        return config.parent
+    return None
 
 
 def check_toolchain(toolchain: Path) -> None:
@@ -274,11 +291,13 @@ BANK_DEBUG_MARKER = "# KMA bank debug-info trim"
 
 
 def apply_bank_compile_patch(framework: Path) -> None:
-    """Compile the generated banks without debug info.
+    """Compile the generated banks without debug info or label noise.
 
     RelWithDebInfo makes clang emit line tables for hundreds of MB of
     generated C. Dropping -g for the bank target cuts first-build time and the
     runner binary size without changing generated code or optimisation.
+    Generated functions also carry entry labels that no local branch targets,
+    which is expected; -Wno-unused-label keeps rebuild logs readable.
     """
     source = framework / "runner" / "CMakeLists.txt"
     if not source.is_file():
@@ -297,14 +316,14 @@ def apply_bank_compile_patch(framework: Path) -> None:
         [
             BANK_DEBUG_MARKER,
             "if(NOT MSVC)",
-            "    target_compile_options(nds_banks PRIVATE -g0)",
+            "    target_compile_options(nds_banks PRIVATE -g0 -Wno-unused-label)",
             "endif()",
             "",
         ]
     )
     patched = text[: match.end()] + block + text[match.end() :]
     source.write_text(patched, encoding="utf-8")
-    print("trimmed debug info from generated banks")
+    print("trimmed debug info and label noise from generated banks")
 
 
 MENU_MARKER = "// KMA runtime settings menu"
@@ -805,6 +824,423 @@ def apply_window_scale_patch(framework: Path) -> None:
     if changed:
         frontend.write_text(text, encoding="utf-8")
         print("added fixed-size per-screen window scaling")
+
+
+def apply_worker_priority_patch(framework: Path) -> None:
+    """Raise the threaded software 3D worker's priority on SDL3 hosts."""
+    source = framework / "runner" / "src" / "gpu3d.cpp"
+    if not source.is_file():
+        return
+    text = source.read_text(encoding="utf-8", errors="replace")
+    if "SDL_SetCurrentThreadPriority" in text:
+        return
+    include_anchor = "#include <thread>\n"
+    if "#include <SDL3/SDL_thread.h>" not in text and include_anchor in text:
+        text = text.replace(
+            include_anchor,
+            include_anchor
+            + "\n#if defined(NDS_HAVE_SDL3)\n"
+            + "#include <SDL3/SDL_thread.h>\n"
+            + "#endif\n",
+            1,
+        )
+    old = """Thread* Thread_Create(std::function<void()> func) {
+    // Wrapped so the 3D worker registers itself with the always-on host
+    // sampler; the same reason as the 2D pool (host_profile.h).
+    return new Thread{std::thread([f = std::move(func)]() mutable {
+        NdsHostProfThreadScope hostprof_scope(NDS_HOSTPROF_ROLE_RENDER);
+        f();
+    })};
+}"""
+    new = """Thread* Thread_Create(std::function<void()> func) {
+    // Wrapped so the 3D worker registers itself with the always-on host
+    // sampler; the same reason as the 2D pool (host_profile.h).
+    return new Thread{std::thread([f = std::move(func)]() mutable {
+#if defined(NDS_HAVE_SDL3)
+        // The threaded software 3D path is the hot path when the accelerated
+        // renderer is unavailable. SDL leaves the priority unchanged if the
+        // host refuses the request.
+        SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+#endif
+        NdsHostProfThreadScope hostprof_scope(NDS_HOSTPROF_ROLE_RENDER);
+        f();
+    })};
+}"""
+    if old not in text:
+        print("warning: 3D worker priority patch did not match", file=sys.stderr)
+        return
+    text = text.replace(old, new, 1)
+    source.write_text(text, encoding="utf-8")
+    print("raised the software 3D worker priority")
+
+
+def apply_compute_shader_patch(framework: Path) -> None:
+    """Make the desktop compute shaders explicit about int/uint conversions.
+
+    Desktop GLSL accepts these implicit conversions, but Mesa/Intel frontends
+    and the ES 3.2 port are stricter. Keep the desktop and Android shader
+    sources aligned before enabling the accelerated renderer.
+    """
+    source = (framework / "runner" / "vendor" / "melonds"
+              / "GPU3D_Compute_shaders.h")
+    if not source.is_file():
+        return
+    text = source.read_text(encoding="utf-8", errors="replace")
+    if "const uint startTable[256u]" in text and "return uint(z0);" in text:
+        return
+
+    start = text.find("const uint startTable[256] = uint[256](")
+    if start >= 0:
+        end = text.find(");", start)
+        if end > start:
+            block = text[start:end]
+            block = re.sub(r"\b(\d+)\b", r"\1u", block)
+            text = text[:start] + block + text[end:]
+
+    replacements = (
+        ("const uint WorkDescsUnsortedStart = 0;",
+         "const uint WorkDescsUnsortedStart = 0u;"),
+        ("const uint WorkDescsSortedStart = WorkDescsUnsortedStart+MaxWorkTiles;",
+         "const uint WorkDescsSortedStart = WorkDescsUnsortedStart+uint(MaxWorkTiles);"),
+        ("const uint ResultColorStart = 0;",
+         "const uint ResultColorStart = 0u;"),
+        ("const uint ResultDepthStart = ResultColorStart+ScreenWidth*ScreenHeight*2;",
+         "const uint ResultDepthStart = ResultColorStart+uint(ScreenWidth*ScreenHeight*2);"),
+        ("const uint ResultAttrStart = ResultDepthStart+ScreenWidth*ScreenHeight*2;",
+         "const uint ResultAttrStart = ResultDepthStart+uint(ScreenWidth*ScreenHeight*2);"),
+        ("    if (z0 == z1)\n        return z0;",
+         "    if (z0 == z1)\n        return uint(z0);"),
+        ("r = min(r + int(bitfieldExtract(tooncolor, 0, 8)), 63);",
+         "r = min(r + uint(bitfieldExtract(tooncolor, 0, 8)), 63u);"),
+        ("g = min(g + int(bitfieldExtract(tooncolor, 8, 8)), 63);",
+         "g = min(g + uint(bitfieldExtract(tooncolor, 8, 8)), 63u);"),
+        ("b = min(b + int(bitfieldExtract(tooncolor, 16, 8)), 63);",
+         "b = min(b + uint(bitfieldExtract(tooncolor, 16, 8)), 63u);"),
+    )
+    for old, new in replacements:
+        text = text.replace(old, new)
+    source.write_text(text, encoding="utf-8")
+    print("made the desktop compute shader conversions explicit")
+
+
+def apply_side_by_side_patch(framework: Path) -> None:
+    """Add a one-window side-by-side layout alongside stacked/separate."""
+    runner = framework / "runner"
+    header = runner / "src" / "frontend.h"
+    config = runner / "src" / "frontend_config.cpp"
+    main_source = runner / "src" / "main.cpp"
+    frontend = runner / "src" / "frontend.cpp"
+    for path in (header, config, main_source, frontend):
+        if not path.is_file():
+            return
+    text = header.read_text(encoding="utf-8")
+    if "SideBySide" not in text:
+        text = text.replace(
+            "enum class NdsScreenLayout : uint8_t {\n"
+            "    Stacked,\n"
+            "    Separate,\n"
+            "};",
+            "enum class NdsScreenLayout : uint8_t {\n"
+            "    Stacked,\n"
+            "    Separate,\n"
+            "    SideBySide,\n"
+            "};",
+            1,
+        )
+        header.write_text(text, encoding="utf-8")
+
+    text = config.read_text(encoding="utf-8")
+    if "SideBySide" not in text:
+        text = text.replace(
+            '    if (normalized == "separate" || normalized == "two-window" ||\n'
+            '        normalized == "two_windows") {\n'
+            "        *out = NdsScreenLayout::Separate;\n"
+            "        return true;\n"
+            "    }\n",
+            '    if (normalized == "separate" || normalized == "two-window" ||\n'
+            '        normalized == "two_windows") {\n'
+            "        *out = NdsScreenLayout::Separate;\n"
+            "        return true;\n"
+            "    }\n"
+            '    if (normalized == "side_by_side" || normalized == "side-by-side" ||\n'
+            '        normalized == "sidebyside" || normalized == "landscape") {\n'
+            "        *out = NdsScreenLayout::SideBySide;\n"
+            "        return true;\n"
+            "    }\n",
+            1,
+        )
+        text = text.replace(
+            'const char* nds_screen_layout_name(NdsScreenLayout value) {\n'
+            '    return value == NdsScreenLayout::Separate ? "separate" : "stacked";\n'
+            "}",
+            "const char* nds_screen_layout_name(NdsScreenLayout value) {\n"
+            "    switch (value) {\n"
+            '        case NdsScreenLayout::Separate: return "separate";\n'
+            '        case NdsScreenLayout::SideBySide: return "side_by_side";\n'
+            '        default: return "stacked";\n'
+            "    }\n"
+            "}",
+            1,
+        )
+        config.write_text(text, encoding="utf-8")
+
+    text = main_source.read_text(encoding="utf-8")
+    text = text.replace(
+        '"[--screen-layout stacked|separate] "',
+        '"[--screen-layout stacked|side_by_side|separate] "',
+        1,
+    )
+    text = text.replace(
+        '"invalid --screen-layout "\n                     "(expected stacked or separate)\\n"',
+        '"invalid --screen-layout "\n                     "(expected stacked, side_by_side or separate)\\n"',
+        1,
+    )
+    main_source.write_text(text, encoding="utf-8")
+
+    text = frontend.read_text(encoding="utf-8")
+    replacements = (
+        (
+            "struct FrontendPresentation {\n    bool separate = false;\n    bool gl_top = false;",
+            "struct FrontendPresentation {\n    bool separate = false;\n    bool side_by_side = false;\n    bool gl_top = false;",
+        ),
+        (
+            "    presentation.separate =\n        options.screen_layout == NdsScreenLayout::Separate;",
+            "    presentation.separate =\n        options.screen_layout == NdsScreenLayout::Separate;\n"
+            "    presentation.side_by_side =\n        options.screen_layout == NdsScreenLayout::SideBySide;",
+        ),
+        (
+            "    const int first_height = presentation.separate\n"
+            "        ? kScreenHeight * kWindowScale\n"
+            "        : kScreenHeight * 2 * kWindowScale;\n"
+            "    const uint64_t top_window_flags =\n"
+            "        SDL_WINDOW_ALLOW_HIGHDPI |\n"
+            "        (presentation.gl_top\n"
+            "             ? static_cast<uint64_t>(SDL_WINDOW_OPENGL) : 0u);\n"
+            "    presentation.windows[0] = create_window(\n"
+            "        presentation.separate ? \"Kirby Mass Attack Recomp - Top Screen\"\n"
+            "                               : \"Kirby Mass Attack Recomp\",\n"
+            "        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,\n"
+            "        (presentation.separate ? presentation.screen_widths[0]\n"
+            "                               : presentation.canvas_width) * kWindowScale,\n"
+            "        first_height,\n"
+            "        top_window_flags);",
+            "    const int first_height = (presentation.separate ||\n"
+            "                              presentation.side_by_side)\n"
+            "        ? kScreenHeight * kWindowScale\n"
+            "        : kScreenHeight * 2 * kWindowScale;\n"
+            "    const uint64_t top_window_flags =\n"
+            "        SDL_WINDOW_ALLOW_HIGHDPI |\n"
+            "        (presentation.gl_top\n"
+            "             ? static_cast<uint64_t>(SDL_WINDOW_OPENGL) : 0u);\n"
+            "    const int first_width = presentation.separate\n"
+            "        ? presentation.screen_widths[0]\n"
+            "        : presentation.side_by_side\n"
+            "            ? presentation.screen_widths[0] + presentation.screen_widths[1]\n"
+            "            : presentation.canvas_width;\n"
+            "    presentation.windows[0] = create_window(\n"
+            "        presentation.separate ? \"Kirby Mass Attack Recomp - Top Screen\"\n"
+            "                               : \"Kirby Mass Attack Recomp\",\n"
+            "        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,\n"
+            "        first_width * kWindowScale,\n"
+            "        first_height,\n"
+            "        top_window_flags);",
+        ),
+        (
+            "        } else {\n"
+            "            const NdsInitialWindowSize stacked = nds_initial_window_size(",
+            "        } else if (presentation.side_by_side) {\n"
+            "            const int combined_width = presentation.screen_widths[0] +\n"
+            "                                       presentation.screen_widths[1];\n"
+            "            int scale = fallback_scale;\n"
+            "            if (scale < 1) scale = 1;\n"
+            "            while (scale > 1 &&\n"
+            "                   (combined_width * scale > usable.w ||\n"
+            "                    kScreenHeight * scale > usable.h)) {\n"
+            "                --scale;\n"
+            "            }\n"
+            "            SDL_SetWindowSize(presentation.windows[0],\n"
+            "                              combined_width * scale,\n"
+            "                              kScreenHeight * scale);\n"
+            "        } else {\n"
+            "            const NdsInitialWindowSize stacked = nds_initial_window_size(",
+        ),
+        (
+            "        const int logical_height =\n"
+            "            !presentation.separate && screen == 0\n"
+            "                ? kScreenHeight * 2 : kScreenHeight;\n"
+            "        if (screen == 0 || presentation.separate) {\n"
+            "            set_render_logical_size(\n"
+            "                presentation.renderers[screen],\n"
+            "                presentation.separate\n"
+            "                    ? presentation.screen_widths[screen]\n"
+            "                    : presentation.canvas_width,\n"
+            "                logical_height);",
+            "        const int logical_width = presentation.separate\n"
+            "            ? presentation.screen_widths[screen]\n"
+            "            : presentation.side_by_side\n"
+            "                ? presentation.screen_widths[0] +\n"
+            "                  presentation.screen_widths[1]\n"
+            "                : presentation.canvas_width;\n"
+            "        const int logical_height =\n"
+            "            !presentation.separate && !presentation.side_by_side &&\n"
+            "            screen == 0\n"
+            "                ? kScreenHeight * 2 : kScreenHeight;\n"
+            "        if (screen == 0 || presentation.separate) {\n"
+            "            set_render_logical_size(\n"
+            "                presentation.renderers[screen], logical_width,\n"
+            "                logical_height);",
+        ),
+        (
+            "        const SDL_Rect top_rect{\n"
+            "            (presentation.canvas_width -\n"
+            "             presentation.screen_widths[0]) / 2,\n"
+            "            0, presentation.screen_widths[0], kScreenHeight};\n"
+            "        const SDL_Rect bottom_rect{\n"
+            "            (presentation.canvas_width -\n"
+            "             presentation.screen_widths[1]) / 2,\n"
+            "            kScreenHeight, presentation.screen_widths[1], kScreenHeight};",
+            "        const SDL_Rect top_rect = presentation.side_by_side\n"
+            "            ? SDL_Rect{0, 0, presentation.screen_widths[0], kScreenHeight}\n"
+            "            : SDL_Rect{(presentation.canvas_width -\n"
+            "                        presentation.screen_widths[0]) / 2,\n"
+            "                       0, presentation.screen_widths[0], kScreenHeight};\n"
+            "        const SDL_Rect bottom_rect = presentation.side_by_side\n"
+            "            ? SDL_Rect{presentation.screen_widths[0], 0,\n"
+            "                       presentation.screen_widths[1], kScreenHeight}\n"
+            "            : SDL_Rect{(presentation.canvas_width -\n"
+            "                        presentation.screen_widths[1]) / 2,\n"
+            "                       kScreenHeight, presentation.screen_widths[1],\n"
+            "                       kScreenHeight};",
+        ),
+        (
+            "void set_touch_from_mouse(float x, float y, bool down,\n"
+            "                          NdsScreenLayout layout, int logical_width) {\n"
+            "    // Coordinates are expected in the renderer's logical DS-space.\n"
+            "    const float bottom_origin =\n"
+            "        layout == NdsScreenLayout::Separate ? 0.0f : kScreenHeight;\n"
+            "    const float left =\n"
+            "        static_cast<float>((logical_width - kScreenWidth) / 2);\n"
+            "    if (!down || x < left || x >= left + kScreenWidth ||\n"
+            "        y < bottom_origin || y >= bottom_origin + kScreenHeight) {\n"
+            "        nds_set_touch(0, 0, false);\n"
+            "        return;\n"
+            "    }\n"
+            "    const auto touch_x = static_cast<uint16_t>(std::clamp<int>(\n"
+            "        static_cast<int>(x - left), 0, kScreenWidth - 1));\n"
+            "    const auto touch_y = static_cast<uint16_t>(std::clamp<int>(\n"
+            "        static_cast<int>(y - bottom_origin), 0, kScreenHeight - 1));\n"
+            "    nds_set_touch(touch_x, touch_y, true);\n"
+            "}",
+            "void set_touch_from_mouse(float x, float y, bool down,\n"
+            "                          const NdsLogicalRect& bottom_touch) {\n"
+            "    // Coordinates are expected in the renderer's logical DS-space.\n"
+            "    if (!down || x < bottom_touch.x ||\n"
+            "        x >= bottom_touch.x + bottom_touch.width ||\n"
+            "        y < bottom_touch.y ||\n"
+            "        y >= bottom_touch.y + bottom_touch.height) {\n"
+            "        nds_set_touch(0, 0, false);\n"
+            "        return;\n"
+            "    }\n"
+            "    const auto touch_x = static_cast<uint16_t>(std::clamp<int>(\n"
+            "        static_cast<int>(x - bottom_touch.x), 0, kScreenWidth - 1));\n"
+            "    const auto touch_y = static_cast<uint16_t>(std::clamp<int>(\n"
+            "        static_cast<int>(y - bottom_touch.y), 0, kScreenHeight - 1));\n"
+            "    nds_set_touch(touch_x, touch_y, true);\n"
+            "}",
+        ),
+        (
+            "    int bottom_logical_width = presentation.separate\n"
+            "        ? presentation.screen_widths[1]\n"
+            "        : presentation.canvas_width;\n"
+            "    int bottom_content_left =\n"
+            "        (bottom_logical_width - kScreenWidth) / 2;\n"
+            "    int top_content_left = presentation.separate\n"
+            "        ? 0 : (presentation.canvas_width - presentation.screen_widths[0]) / 2;\n"
+            "    NdsLogicalRect stacked_top_screen{\n"
+            "        top_content_left, 0, presentation.screen_widths[0], kScreenHeight};\n"
+            "    NdsLogicalRect stacked_bottom_touch{\n"
+            "        bottom_content_left, kScreenHeight, kScreenWidth, kScreenHeight};",
+            "    int bottom_logical_width = presentation.separate\n"
+            "        ? presentation.screen_widths[1]\n"
+            "        : presentation.side_by_side\n"
+            "            ? presentation.screen_widths[0] + presentation.screen_widths[1]\n"
+            "            : presentation.canvas_width;\n"
+            "    int bottom_content_left = presentation.separate\n"
+            "        ? 0\n"
+            "        : presentation.side_by_side\n"
+            "            ? presentation.screen_widths[0]\n"
+            "            : (bottom_logical_width - kScreenWidth) / 2;\n"
+            "    int top_content_left = presentation.separate || presentation.side_by_side\n"
+            "        ? 0 : (presentation.canvas_width - presentation.screen_widths[0]) / 2;\n"
+            "    NdsLogicalRect stacked_top_screen{\n"
+            "        top_content_left, 0, presentation.screen_widths[0], kScreenHeight};\n"
+            "    NdsLogicalRect stacked_bottom_touch{\n"
+            "        presentation.side_by_side\n"
+            "            ? presentation.screen_widths[0] : bottom_content_left,\n"
+            "        presentation.side_by_side ? 0 : kScreenHeight,\n"
+            "        presentation.side_by_side\n"
+            "            ? presentation.screen_widths[1] : kScreenWidth,\n"
+            "        kScreenHeight};",
+        ),
+        (
+            "                bottom_logical_width = presentation.separate\n"
+            "                    ? presentation.screen_widths[1]\n"
+            "                    : presentation.canvas_width;\n"
+            "                bottom_content_left =\n"
+            "                    (bottom_logical_width - kScreenWidth) / 2;\n"
+            "                top_content_left = presentation.separate\n"
+            "                    ? 0\n"
+            "                    : (presentation.canvas_width -\n"
+            "                       presentation.screen_widths[0]) / 2;\n"
+            "                stacked_top_screen = {top_content_left, 0,\n"
+            "                                      presentation.screen_widths[0],\n"
+            "                                      kScreenHeight};\n"
+            "                stacked_bottom_touch = {bottom_content_left, kScreenHeight,\n"
+            "                                        kScreenWidth, kScreenHeight};",
+            "                bottom_logical_width = presentation.separate\n"
+            "                    ? presentation.screen_widths[1]\n"
+            "                    : presentation.side_by_side\n"
+            "                        ? presentation.screen_widths[0] +\n"
+            "                          presentation.screen_widths[1]\n"
+            "                        : presentation.canvas_width;\n"
+            "                bottom_content_left = presentation.separate\n"
+            "                    ? 0\n"
+            "                    : presentation.side_by_side\n"
+            "                        ? presentation.screen_widths[0]\n"
+            "                        : (bottom_logical_width - kScreenWidth) / 2;\n"
+            "                top_content_left = presentation.separate ||\n"
+            "                        presentation.side_by_side\n"
+            "                    ? 0\n"
+            "                    : (presentation.canvas_width -\n"
+            "                       presentation.screen_widths[0]) / 2;\n"
+            "                stacked_top_screen = {top_content_left, 0,\n"
+            "                                      presentation.screen_widths[0],\n"
+            "                                      kScreenHeight};\n"
+            "                stacked_bottom_touch = {\n"
+            "                    presentation.side_by_side\n"
+            "                        ? presentation.screen_widths[0]\n"
+            "                        : bottom_content_left,\n"
+            "                    presentation.side_by_side ? 0 : kScreenHeight,\n"
+            "                    presentation.side_by_side\n"
+            "                        ? presentation.screen_widths[1] : kScreenWidth,\n"
+            "                    kScreenHeight};",
+        ),
+    )
+    for old, new in replacements:
+        if old not in text:
+            print("warning: side-by-side patch anchor missing", file=sys.stderr)
+            continue
+        text = text.replace(old, new, 1)
+    text = re.sub(
+        r"set_touch_from_mouse\(([^;]*?),\s*options\.screen_layout,\s*"
+        r"bottom_logical_width\);",
+        lambda match: "set_touch_from_mouse(" + match.group(1)
+        + ", stacked_bottom_touch);",
+        text,
+        flags=re.S,
+    )
+    frontend.write_text(text, encoding="utf-8")
+    print("added one-window side-by-side desktop layout")
 
 
 def apply_letterbox_patch(framework: Path) -> None:
@@ -1318,6 +1754,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--framework", type=Path, default=DEFAULT_FRAMEWORK)
     parser.add_argument("--ui", type=Path, default=DEFAULT_UI)
     parser.add_argument("--toolchain", type=Path)
+    parser.add_argument(
+        "--renderer",
+        choices=("auto", "software", "compute"),
+        default="auto",
+        help=(
+            "Accelerated 3D renderer policy for this build. 'auto' enables "
+            "the compute renderer on Windows/Linux and keeps the software "
+            "fallback on macOS, whose OpenGL implementation is below 4.3."
+        ),
+    )
     parser.add_argument("--jobs", type=int, default=max(1, os.cpu_count() or 2))
     parser.add_argument(
         "--sdl3-prefix",
@@ -1375,9 +1821,17 @@ def main(argv: list[str] | None = None) -> int:
     staging = work / "framework"
     framework = stage_source(framework, staging / "ndsrecomp")
     ui = stage_source(ui, staging / "recomp-ui")
-    shutil.rmtree(work / "runner", ignore_errors=True)
+    build_dir = work / "runner"
+    if build_dir.exists():
+        print(f"clearing stale runner build directory: {build_dir}")
+    shutil.rmtree(build_dir, ignore_errors=True)
+    if build_dir.exists():
+        raise SystemExit(
+            f"could not remove {build_dir}; close any running nds_runner.exe "
+            "or CMake/Ninja process and retry")
 
     toolchain = find_toolchain(args.toolchain)
+    toolchain = toolchain.resolve()
     check_toolchain(toolchain)
     clang, clangxx = compiler_paths(toolchain)
 
@@ -1391,7 +1845,16 @@ def main(argv: list[str] | None = None) -> int:
     apply_window_scale_patch(framework)
     apply_letterbox_patch(framework)
     apply_achievements_patch(framework)
-    build_dir = work / "runner"
+    apply_worker_priority_patch(framework)
+    apply_compute_shader_patch(framework)
+    apply_side_by_side_patch(framework)
+    compute_renderer = (
+        args.renderer == "compute"
+        or (args.renderer == "auto" and not IS_MACOS)
+    )
+    if compute_renderer and not args.sdl3_prefix:
+        print("warning: compute renderer requires SDL3; using software 3D")
+        compute_renderer = False
     configure = [
         "cmake",
         "-S",
@@ -1406,20 +1869,32 @@ def main(argv: list[str] | None = None) -> int:
         # explicitly on every build, so the regeneration rule is redundant.
         "-DCMAKE_SUPPRESS_REGENERATION=ON",
         "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
-        f"-DCMAKE_C_COMPILER={clang}",
-        f"-DCMAKE_CXX_COMPILER={clangxx}",
+        f"-DCMAKE_C_COMPILER={clang.as_posix()}",
+        f"-DCMAKE_CXX_COMPILER={clangxx.as_posix()}",
         "-DNDS_BOOTSTRAP_FIRMWARE=ON",
-        "-DNDS_ENABLE_COMPUTE_RENDERER=OFF",
-        f"-DNDS_GENERATED_DIR={platform_dir}",
-        f"-DNDS_TITLE_BANK_DIR={title_dir}",
+        f"-DNDS_ENABLE_COMPUTE_RENDERER={'ON' if compute_renderer else 'OFF'}",
+        f"-DNDS_GENERATED_DIR={platform_dir.as_posix()}",
+        f"-DNDS_TITLE_BANK_DIR={title_dir.as_posix()}",
         f"-DNDS_TITLE_ROM_SHA1={rom_sha1}",
-        f"-DNDS_RECOMP_UI_ROOT={ui}",
+        f"-DNDS_RECOMP_UI_ROOT={ui.as_posix()}",
+        # ndsrecomp's own default is 4 concurrent compiler processes, which
+        # leaves most modern CPUs idle and dominates first-build time for the
+        # generated banks. Match the pool to the requested Ninja parallelism.
+        f"-DNDSRECOMP_COMPILE_JOBS={max(1, args.jobs)}",
     ]
     if args.sdl3_prefix:
-        configure += [
-            "-DNDS_SDL_BACKEND=SDL3",
-            f"-DCMAKE_PREFIX_PATH={args.sdl3_prefix.resolve()}",
-        ]
+        prefix = args.sdl3_prefix.resolve()
+        config_dir = sdl3_config_dir(prefix)
+        configure.append("-DNDS_SDL_BACKEND=SDL3")
+        if config_dir is not None:
+            configure.append(f"-DSDL3_DIR={config_dir.as_posix()}")
+        else:
+            configure.append(f"-DCMAKE_PREFIX_PATH={prefix.as_posix()}")
+            print(
+                "warning: SDL3Config.cmake not found under "
+                f"{prefix}; CMake may not find SDL3",
+                file=sys.stderr,
+            )
     else:
         configure += ["-DNDS_SDL_BACKEND=NONE"]
     if IS_MACOS:
@@ -1480,6 +1955,7 @@ def main(argv: list[str] | None = None) -> int:
         "runner": str(runner),
         "toolchain": str(toolchain),
         "sdl3_prefix": str(args.sdl3_prefix.resolve()) if args.sdl3_prefix else None,
+        "renderer": "compute" if compute_renderer else "software",
         "built_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     (work / "build-info.json").write_text(

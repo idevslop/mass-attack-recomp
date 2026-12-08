@@ -53,7 +53,14 @@
       "in": "args",
       "choices": [
         { "label": "Stacked", "args": [] },
-        { "label": "Side by side", "args": ["--screen-layout", "separate"] }
+        {
+          "label": "Side by side (one window)",
+          "args": ["--screen-layout", "side_by_side"]
+        },
+        {
+          "label": "Separate windows",
+          "args": ["--screen-layout", "separate"]
+        }
       ]
     },
     {

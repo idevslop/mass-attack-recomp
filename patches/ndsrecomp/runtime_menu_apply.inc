@@ -54,6 +54,19 @@ static void kma_apply_window_scale(RuntimeMenuState& state,
             SDL_SetWindowPosition(presentation.windows[1],
                                   top_x + top.width + 32, top_y);
         }
+    } else if (presentation.side_by_side) {
+        const int combined_width = presentation.screen_widths[0] +
+                                   presentation.screen_widths[1];
+        int scale = fallback;
+        if (scale < 1) scale = 1;
+        while (scale > 1 &&
+               (combined_width * scale > usable.w ||
+                kScreenHeight * scale > usable.h)) {
+            --scale;
+        }
+        SDL_SetWindowSize(presentation.windows[0],
+                          combined_width * scale,
+                          kScreenHeight * scale);
     } else {
         const NdsInitialWindowSize size = nds_initial_window_size(
             presentation.screen_widths[0], presentation.screen_widths[1],

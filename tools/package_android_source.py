@@ -30,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ANDROID = ROOT / "work" / "android"
 FRAMEWORK = ROOT / "work" / "decov5" / "framework"
-DEFAULT_VERSION = "0.0.21"
+DEFAULT_VERSION = "0.1.2"
 
 INCLUDE_FILES = (
     ROOT / "LICENSE",
@@ -100,7 +100,10 @@ that APK.
 3. Fetch SDL3 3.4.10 and build the arm64 `libSDL3.so`, or point
    `build_apk.py`'s `SDL_LIB` at it.
 4. Build the Android runner module from `work/decov5/framework/ndsrecomp`
-   with the NDK (the APK build expects `libmain.so`).
+   with the NDK and the release renderer flags:
+   `-DNDS_ENABLE_COMPUTE_RENDERER=ON -DNDS_ACCELERATED_RENDERER=COMPUTE
+   -DNDS_USE_GLES=ON`. The APK build expects the resulting `libmain.so`,
+   which links `libGLESv3.so` and `libEGL.so`.
 5. Build `/libbuild.so`, `libnds_recompile.so` and `libtcc.so` with the NDK.
 6. Run `python work/android/build_apk.py --ui --runner-lib <libmain.so>`
    to assemble an unsigned/debug-signed APK. The release APK was signed with
