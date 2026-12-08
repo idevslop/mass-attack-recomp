@@ -236,10 +236,10 @@ Manual bank and runner builds, packaging and developer tools are documented in
 ## Recompilation coverage
 
 <p align="center">
-  <img src="docs/recomp-coverage-mono.png" alt="Recompilation coverage: 657 squares, each 100 recompiled functions" width="82%">
+  <img src="docs/recomp-coverage-mono.png" alt="Recompilation coverage: 684 squares, each 100 recompiled functions" width="82%">
 </p>
 
-Each square represents 100 functions: 657 squares covering the **65,688
+Each square represents 100 functions: 684 squares covering the **68,364
 functions** statically recompiled into **56 banks** from the player's own ROM.
 No coverage playthrough is needed, and interpreted entries fell from 29.4M to
 517k. On Windows the launcher's bundled shard compiler caches the runtime ITCM
