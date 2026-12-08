@@ -1,15 +1,15 @@
 ﻿name: release macOS arm64
 
-# Manual arm64 build. The hourly retry that was used to land the v0.1.1
-# package has been removed now that it is attached. Re-add a schedule (or
-# dispatch this workflow) when another release needs an arm64 build.
+# Hosted arm64 capacity is intermittent. This workflow runs hourly for v0.1.2
+# until the arm64 package is attached; the check job then skips all further
+# builds. It can also be dispatched manually for another tag.
 on:
   workflow_dispatch:
     inputs:
       tag:
         description: Release tag to build
         required: true
-        default: v0.1.1
+        default: v0.1.2
       runner:
         description: macOS arm64 runner label
         required: true
@@ -23,6 +23,8 @@ on:
         required: true
         type: boolean
         default: true
+  schedule:
+    - cron: "0 * * * *"
 
 permissions:
   contents: write
@@ -42,7 +44,7 @@ jobs:
         id: lookup
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || 'v0.1.1' }}
+          TAG: ${{ inputs.tag || 'v0.1.2' }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" --json assets \
@@ -56,17 +58,17 @@ jobs:
           fi
 
   macos-arm64:
-    name: macOS arm64 (${{ inputs.tag || 'v0.1.1' }})
+    name: macOS arm64 (${{ inputs.tag || 'v0.1.2' }})
     needs: check
     if: needs.check.outputs.present == 'false'
     runs-on: ${{ inputs.runner || 'macos-15' }}
     env:
-      TAG: ${{ inputs.tag || 'v0.1.1' }}
+      TAG: ${{ inputs.tag || 'v0.1.2' }}
     steps:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || 'v0.1.1' }}
+          ref: ${{ inputs.tag || 'v0.1.2' }}
           submodules: recursive
 
       - name: Set up Python
