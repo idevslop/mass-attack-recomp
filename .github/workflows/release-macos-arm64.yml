@@ -1,8 +1,8 @@
 ﻿name: release macOS arm64
 
-# Hosted arm64 capacity is intermittent, so this workflow retries on an hourly
-# schedule. Once the package is attached to the release the check job skips all
-# further builds. It can also be dispatched manually for another tag.
+# Manual arm64 build. The hourly retry that was used to land the v0.1.1
+# package has been removed now that it is attached. Re-add a schedule (or
+# dispatch this workflow) when another release needs an arm64 build.
 on:
   workflow_dispatch:
     inputs:
@@ -23,8 +23,6 @@ on:
         required: true
         type: boolean
         default: true
-  schedule:
-    - cron: "0 * * * *"
 
 permissions:
   contents: write
