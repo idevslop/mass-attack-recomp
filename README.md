@@ -30,6 +30,10 @@ Bring your own USA (`TADE`) ROM. No BIOS or firmware dump is required.
 > HAL Laboratory. No ROMs, BIOS/firmware dumps, game assets, saves or keys are
 > included in this repository or its releases.
 
+<p align="center">
+  <img src="assets/readme/screenshot-launcher.png" alt="Mass Attack Recomp launcher" width="80%">
+</p>
+
 ## Play
 
 1. Download the build for your platform from [Releases](../../releases):
@@ -88,10 +92,6 @@ Releases page.
    ```
    If it installed under your user folder instead, omit `sudo` and use
    `~/Applications/Mass Attack Recomp.app`.
-
-<p align="center">
-  <img src="assets/readme/screenshot-launcher.png" alt="Mass Attack Recomp launcher" width="80%">
-</p>
 
 The launcher finds the toolchain, SDL3 and recompiler automatically; there are
 no compiler or SDL paths to configure. Windows bundles the compiler and SDL3;
