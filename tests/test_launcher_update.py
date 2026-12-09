@@ -34,6 +34,12 @@ ASSETS = [
         "size": 30,
     },
     {
+        "name": "MassAttackRecomp-0.0.13-macOS-universal.pkg",
+        "browser_download_url": "https://example/mac-universal.pkg",
+        "digest": "sha256:mno",
+        "size": 35,
+    },
+    {
         "name": "MassAttackRecomp-0.0.13-Windows-x64-Setup.exe",
         "browser_download_url": "https://example/windows.exe",
         "digest": "sha256:jkl",
@@ -61,11 +67,17 @@ class UpdateTests(unittest.TestCase):
 
         self.assertEqual(windows[0], "MassAttackRecomp-0.0.13-Windows-x64-Setup.exe")
         self.assertEqual(linux[0], "MassAttackRecomp-0.0.13-Linux-x64.run")
-        self.assertEqual(mac_arm[0], "MassAttackRecomp-0.0.13-macOS-arm64.pkg")
-        self.assertEqual(mac_x64[0], "MassAttackRecomp-0.0.13-macOS-x64.pkg")
+        self.assertEqual(
+            mac_arm[0], "MassAttackRecomp-0.0.13-macOS-universal.pkg"
+        )
+        self.assertEqual(
+            mac_x64[0], "MassAttackRecomp-0.0.13-macOS-universal.pkg"
+        )
 
     def test_missing_platform_asset_returns_none(self) -> None:
-        only_windows = [ASSETS[3]]
+        only_windows = [
+            asset for asset in ASSETS if "Windows" in asset["name"]
+        ]
         self.assertIsNone(
             launcher_update.select_asset(only_windows, "Darwin", "arm64")
         )

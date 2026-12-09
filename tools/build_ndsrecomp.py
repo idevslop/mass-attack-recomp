@@ -867,7 +867,11 @@ def apply_runner_license_patch(framework: Path) -> None:
 
 
 def build_recompiler(
-    framework: Path, build_dir: Path, jobs: int, generator: str | None
+    framework: Path,
+    build_dir: Path,
+    jobs: int,
+    generator: str | None,
+    universal: bool = False,
 ) -> Path:
     apply_runner_license_patch(framework)
     apply_msvc_patch(framework)
@@ -886,6 +890,8 @@ def build_recompiler(
         configure += ["-G", generator]
     if platform.system() == "Darwin":
         configure += ["-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"]
+        if universal:
+            configure += ["-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"]
     subprocess.run(configure, check=True, **no_window())
 
     build = [
@@ -1158,7 +1164,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="build nds_recompile and exit (no ROM needed, for release builds)",
     )
+    parser.add_argument(
+        "--universal",
+        action="store_true",
+        help="build a universal2 nds_recompile on macOS",
+    )
     args = parser.parse_args(argv)
+    if args.universal and platform.system() != "Darwin":
+        raise SystemExit("--universal is only supported on macOS")
 
     work = args.work.resolve()
     framework = args.framework.resolve()
@@ -1167,7 +1180,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.recompiler_only:
         print("building nds_recompile")
         recompiler = build_recompiler(
-            framework, work / "build", args.jobs, args.generator
+            framework,
+            work / "build",
+            args.jobs,
+            args.generator,
+            args.universal,
         )
         print(f"recompiler: {recompiler}")
         return 0
@@ -1253,7 +1270,11 @@ def main(argv: list[str] | None = None) -> int:
         print("progress 0.120 Building nds_recompile")
         print("building nds_recompile")
         recompiler = build_recompiler(
-            framework, work / "build", args.jobs, args.generator
+            framework,
+            work / "build",
+            args.jobs,
+            args.generator,
+            args.universal,
         )
     print(f"recompiler: {recompiler}")
 

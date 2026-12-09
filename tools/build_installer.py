@@ -3,7 +3,7 @@
 
     python tools/build_installer.py --kind windows --release dist/MassAttackRecomp-Windows-x64 --version v0.0.11
     python tools/build_installer.py --kind linux   --release dist/MassAttackRecomp-Linux-x64   --version v0.0.11
-    python tools/build_installer.py --kind macos   --release dist/MassAttackRecomp-macOS-arm64 --version v0.0.11 --arch arm64
+    python tools/build_installer.py --kind macos   --release dist/MassAttackRecomp-macOS-universal --version v0.0.11 --arch universal
 
 Windows uses Inno Setup (ISCC), Linux writes a self-extracting .run, and macOS
 uses pkgbuild to install a .app bundle. This is build-time packaging only; the

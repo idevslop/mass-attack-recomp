@@ -18,8 +18,7 @@ DEFAULT_REPO = "idevslop/mass-attack-recomp"
 PLATFORMS = (
     ("Windows x64", "Windows-x64-Setup.exe", "setup"),
     ("Linux x64", "Linux-x64.run", ".run"),
-    ("macOS Apple Silicon", "macOS-arm64.pkg", ".pkg"),
-    ("macOS Intel", "macOS-x64.pkg", ".pkg"),
+    ("macOS universal", "macOS-universal.pkg", ".pkg"),
     ("Android arm64", "Android-arm64.apk", "APK"),
 )
 

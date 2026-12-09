@@ -245,14 +245,23 @@ python tools/build_installer.py --kind linux \
   --release "dist/MassAttackRecomp-Linux-x64" --version v0.0.11 --arch x64
 ```
 
-macOS (needs `pkgbuild`, which ships with the Xcode command line tools):
+macOS (needs `pkgbuild`, which ships with the Xcode command line tools, and a
+universal2 Python for the launcher):
 
 ```sh
-python tools/fetch_sdl3.py
-python tools/package_release.py --sdl3-prefix work/toolchains/SDL3-3.4.10 --dir
+python tools/build_ndsrecomp.py --recompiler-only --universal
+python tools/fetch_sdl3.py --universal
+python tools/build_launcher_exe.py --version v0.0.11 --universal
+python tools/package_release.py --sdl3-prefix work/toolchains/SDL3-3.4.10 \
+  --out "dist/MassAttackRecomp-macOS-universal" --universal --dir
 python tools/build_installer.py --kind macos \
-  --release "dist/MassAttackRecomp-macOS-arm64" --version v0.0.11 --arch arm64
+  --release "dist/MassAttackRecomp-macOS-universal" --version v0.0.11 \
+  --arch universal
 ```
+
+The Python packaging step requires the python.org universal2 Python; a
+Homebrew arm64-only or Intel-only Python can build the runner but cannot
+produce the single universal2 launcher.
 
 The installers are unsigned. Windows installs per-user under
 `%LOCALAPPDATA%\Programs\Mass Attack Recomp`; Linux installs under
@@ -261,7 +270,7 @@ The installers are unsigned. Windows installs per-user under
 `.command` installer instead of a `.pkg`, because `pkgbuild` is macOS-only.
 
 Tagged releases (`v*`) use `.github/workflows/release.yml`. It builds the Linux
-`.run`, macOS `.pkg` (x64 and arm64) and Windows `.exe` installers and attaches
+`.run`, one universal2 macOS `.pkg` and Windows `.exe` installers and attaches
 them to the GitHub release. Public repositories use the free standard runners.
 
 ### One-command local build

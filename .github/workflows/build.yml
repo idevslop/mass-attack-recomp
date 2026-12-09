@@ -18,7 +18,8 @@ jobs:
       matrix:
         # macos-latest is an arm64 runner, which is frequently unavailable on
         # this repository. The native suite is architecture-independent, so
-        # run it on the Intel image; release builds still target arm64.
+        # run it on the Intel image; release builds produce one universal2
+        # macOS package from that image.
         os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - name: Check out

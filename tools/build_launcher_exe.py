@@ -191,7 +191,19 @@ def pyinstaller_layout() -> str:
     return "--onefile" if IS_MACOS else "--onedir"
 
 
-def build_pyinstaller(version_file: Path) -> Path:
+def macos_python_arches() -> set[str]:
+    """Return the slices in the running macOS Python, if lipo is available."""
+    try:
+        output = subprocess.check_output(
+            ["lipo", "-archs", str(Path(sys.executable).resolve())],
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return set(output.split())
+
+
+def build_pyinstaller(version_file: Path, universal: bool = False) -> Path:
     try:
         import PyInstaller  # noqa: F401
     except ImportError:
@@ -199,6 +211,16 @@ def build_pyinstaller(version_file: Path) -> Path:
             "PyInstaller is missing. Run:\n"
             "  python -m pip install -r requirements-launcher.txt"
         )
+
+    if IS_MACOS and universal:
+        arches = macos_python_arches()
+        if not {"x86_64", "arm64"}.issubset(arches):
+            raise SystemExit(
+                "A universal2 macOS release needs a universal2 Python. "
+                f"{sys.executable} contains {sorted(arches) or 'unknown'} "
+                "architectures; use the python.org macOS universal2 installer "
+                "or run without --universal for a host-only build."
+            )
 
     command = [
         sys.executable,
@@ -212,6 +234,8 @@ def build_pyinstaller(version_file: Path) -> Path:
         "--name",
         "MassAttackLauncher",
     ]
+    if IS_MACOS and universal:
+        command += ["--target-arch", "universal2"]
     if IS_MACOS:
         stale = DIST / "MassAttackLauncher"
         if stale.is_dir():
@@ -267,7 +291,14 @@ def main(argv: list[str] | None = None) -> int:
         "--version",
         help="release tag embedded in the launcher; defaults to the latest git tag",
     )
+    parser.add_argument(
+        "--universal",
+        action="store_true",
+        help="build a universal2 macOS launcher (requires a universal2 Python)",
+    )
     args = parser.parse_args(argv)
+    if args.universal and not IS_MACOS:
+        raise SystemExit("--universal is only supported for macOS builds")
 
     ensure_tkinter()
     version = release_version(args.version)
@@ -276,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
     if IS_WINDOWS:
         launcher = build_windows_nuitka(version, version_file)
     else:
-        launcher = build_pyinstaller(version_file)
+        launcher = build_pyinstaller(version_file, args.universal)
 
     verify_packaged_tk(launcher)
 

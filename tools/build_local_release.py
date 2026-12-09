@@ -95,8 +95,26 @@ def main(argv: list[str] | None = None) -> int:
 
     kind, label = host_kind()
     arch = host_arch()
+    release_arch = "universal" if kind == "macos" else arch
     version = args.version or git_version()
     python = sys.executable
+
+    if kind == "macos":
+        try:
+            slices = set(
+                subprocess.check_output(
+                    ["lipo", "-archs", str(Path(python).resolve())],
+                    text=True,
+                ).split()
+            )
+        except (OSError, subprocess.CalledProcessError):
+            slices = set()
+        if not {"x86_64", "arm64"}.issubset(slices):
+            raise SystemExit(
+                "macOS release builds are universal2 now. Use the python.org "
+                "macOS universal2 installer for the active Python, or run "
+                "tools/build_runner.py for a host-only development build."
+            )
 
     env = os.environ.copy()
     # Make pip-installed cmake/ninja and the active venv visible to the child
@@ -107,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     env["PATH"] = os.pathsep.join(str(directory) for directory in bin_dirs) + os.pathsep + env.get("PATH", "")
 
     print(f"host: {label} {arch}")
+    print(f"release: {label} {release_arch}")
     print(f"version: {version}")
 
     run(
@@ -118,7 +137,8 @@ def main(argv: list[str] | None = None) -> int:
             "work/ndsrecomp",
             "--jobs",
             str(args.jobs),
-        ],
+        ]
+        + (["--universal"] if kind == "macos" else []),
         env,
         args.dry_run,
     )
@@ -135,21 +155,27 @@ def main(argv: list[str] | None = None) -> int:
             args.dry_run,
         )
 
-    run([python, "tools/fetch_sdl3.py"], env, args.dry_run)
+    run(
+        [python, "tools/fetch_sdl3.py"]
+        + (["--universal"] if kind == "macos" else []),
+        env,
+        args.dry_run,
+    )
     prefix = find_sdl_prefix() if not args.dry_run else Path("work/toolchains/SDL3-3.4.10")
     if prefix is None:
         raise SystemExit("SDL3 was built but its CMake prefix was not found")
     print(f"SDL3: {prefix}")
 
     run(
-        [python, "tools/build_launcher_exe.py", "--version", version],
+        [python, "tools/build_launcher_exe.py", "--version", version]
+        + (["--universal"] if kind == "macos" else []),
         env,
         args.dry_run,
     )
     if kind == "windows":
         run([python, "tools/build_overlay_toolchain.py"], env, args.dry_run)
 
-    release = DIST / f"MassAttackRecomp-{version}-{label}-{arch}"
+    release = DIST / f"MassAttackRecomp-{version}-{label}-{release_arch}"
     package = [
         python,
         "tools/package_release.py",
@@ -161,10 +187,15 @@ def main(argv: list[str] | None = None) -> int:
     ]
     if kind == "windows":
         package += ["--toolchain", "work/toolchain/llvm-mingw/bin"]
+    if kind == "macos":
+        package += ["--universal"]
     run(package, env, args.dry_run)
 
     if args.dry_run:
-        print(f"+ build_installer --kind {kind} --release {release} --arch {arch}")
+        print(
+            f"+ build_installer --kind {kind} --release {release} "
+            f"--arch {release_arch}"
+        )
         return 0
 
     tools = str(TOOLS)
@@ -180,7 +211,9 @@ def main(argv: list[str] | None = None) -> int:
     elif kind == "linux":
         installer = build_installer.build_linux(release, DIST, installer_version, arch)
     else:
-        installer = build_installer.build_macos(release, DIST, installer_version, arch)
+        installer = build_installer.build_macos(
+            release, DIST, installer_version, release_arch
+        )
     print(f"installer: {installer}")
 
     if not args.no_downloads:

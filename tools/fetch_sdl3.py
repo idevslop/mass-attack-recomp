@@ -54,7 +54,21 @@ def find_prefix(folder: Path) -> Path | None:
     return None
 
 
-def build_from_source(version: str, dest: Path) -> Path:
+def macos_dylib_arches(prefix: Path) -> set[str]:
+    """Return the slices in the installed SDL3 dylib."""
+    candidates = list((prefix / "lib").glob("libSDL3*.dylib"))
+    if not candidates:
+        return set()
+    try:
+        output = subprocess.check_output(
+            ["lipo", "-archs", str(candidates[0])], text=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return set(output.split())
+
+
+def build_from_source(version: str, dest: Path, universal: bool = False) -> Path:
     prefix = dest / f"SDL3-{version}"
     source = dest / f"SDL3-src-{version}"
     archive = dest / f"SDL3-{version}.tar.gz"
@@ -94,6 +108,8 @@ def build_from_source(version: str, dest: Path) -> Path:
     ]
     if IS_MACOS:
         configure.append("-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0")
+        if universal:
+            configure.append("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64")
     subprocess.run(configure, check=True)
     subprocess.run(
         ["cmake", "--build", str(build), "--parallel", str(os.cpu_count() or 2)],
@@ -108,17 +124,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", default=DEFAULT_VERSION)
     parser.add_argument("--dest", type=Path, default=DEFAULT_DEST)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument(
+        "--universal",
+        action="store_true",
+        help="build a universal2 macOS SDL3 development package",
+    )
     args = parser.parse_args(argv)
+    if args.universal and not IS_MACOS:
+        raise SystemExit("--universal is only supported for macOS builds")
 
     dest = args.dest.resolve()
     dest.mkdir(parents=True, exist_ok=True)
 
     if not IS_WINDOWS:
         prefix = dest / f"SDL3-{args.version}"
-        if find_prefix(prefix) is not None and not args.force:
-            print(f"SDL3 already available: {prefix}")
-            return 0
-        prefix = build_from_source(args.version, dest)
+        found = find_prefix(prefix)
+        if found is not None and not args.force:
+            if not args.universal or {"x86_64", "arm64"}.issubset(
+                macos_dylib_arches(found)
+            ):
+                print(f"SDL3 already available: {prefix}")
+                return 0
+            print("existing SDL3 is not universal2; rebuilding")
+        prefix = build_from_source(args.version, dest, args.universal)
         print(f"SDL3 prefix: {prefix}")
         return 0
 

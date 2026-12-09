@@ -85,6 +85,8 @@ def _asset_score(name: str, system: str, machine: str) -> int:
     elif system == "darwin":
         if not lower.endswith(".pkg"):
             return -1
+        if "universal" in lower:
+            return 140
         if "macos" not in lower:
             return 50
         if machine in ("arm64", "aarch64"):

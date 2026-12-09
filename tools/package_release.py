@@ -16,6 +16,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -24,7 +25,7 @@ DIST = ROOT / "dist"
 IS_WINDOWS = os.name == "nt"
 IS_MACOS = sys.platform == "darwin"
 PLATFORM = "Windows" if IS_WINDOWS else ("macOS" if IS_MACOS else "Linux")
-ARCH = platform.machine().lower()
+ARCH = "universal" if IS_MACOS else platform.machine().lower()
 if ARCH in ("amd64", "x86_64"):
     ARCH = "x64"
 elif ARCH in ("arm64", "aarch64"):
@@ -269,6 +270,65 @@ def find_cmake() -> Path | None:
     return None
 
 
+def find_ninja(explicit: Path | None = None) -> Path | None:
+    if explicit is not None:
+        return explicit
+    # The pip wheel carries the matching Ninja binary in package data; a
+    # system Ninja may be single-architecture even in a universal release.
+    try:
+        import ninja  # type: ignore
+
+        candidate = Path(ninja.BIN_DIR) / ("ninja.exe" if IS_WINDOWS else "ninja")
+        if candidate.is_file():
+            return candidate
+    except (ImportError, AttributeError):
+        pass
+    found = shutil.which("ninja")
+    return Path(found) if found else None
+
+
+def _lipo_arches(path: Path) -> set[str]:
+    try:
+        output = subprocess.check_output(
+            ["lipo", "-archs", str(path)], text=True
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return set(output.split())
+
+
+def verify_universal(release: Path) -> None:
+    """Fail if the macOS release payload is not universal2."""
+    required = [
+        release / "MassAttackLauncher",
+        release / "tools" / "nds_recompile",
+        release / "toolchain" / "cmake" / "bin" / "cmake",
+        release / "toolchain" / "bin" / "ninja",
+    ]
+    sdl = sorted((release / "toolchain" / "SDL3").rglob("libSDL3*.dylib"))
+    if sdl:
+        required.append(sdl[0])
+    missing = [path for path in required if not path.is_file()]
+    if missing:
+        raise SystemExit(
+            "universal macOS release is missing: "
+            + ", ".join(str(path.relative_to(release)) for path in missing)
+        )
+    bad = []
+    for path in required:
+        arches = _lipo_arches(path)
+        if not {"x86_64", "arm64"}.issubset(arches):
+            bad.append(
+                f"{path.relative_to(release)}: {sorted(arches) or 'unknown'}"
+            )
+    if bad:
+        raise SystemExit(
+            "macOS universal build contains non-universal files:\n  "
+            + "\n  ".join(bad)
+        )
+    print("verified universal2 launcher, recompiler, SDL3, CMake and Ninja")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -294,7 +354,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="assemble the folder only; installers are built from it",
     )
+    parser.add_argument(
+        "--universal",
+        action="store_true",
+        help="verify the macOS payload is universal2",
+    )
     args = parser.parse_args(argv)
+    if args.universal and not IS_MACOS:
+        raise SystemExit("--universal is only supported for macOS builds")
 
     if sum((bool(args.zip), bool(args.tar), bool(args.dir))) > 1:
         raise SystemExit("choose only one of --zip, --tar or --dir")
@@ -382,10 +449,7 @@ def main(argv: list[str] | None = None) -> int:
         copy_tree(cmake_root, out / "toolchain" / "cmake")
         print(f"CMake: {cmake_root}")
 
-    ninja = args.ninja
-    if ninja is None:
-        found = shutil.which("ninja")
-        ninja = Path(found) if found else None
+    ninja = find_ninja(args.ninja)
     if ninja and ninja.is_file():
         bin_dir = out / "toolchain" / "bin"
         bin_dir.mkdir(parents=True, exist_ok=True)
@@ -424,6 +488,9 @@ def main(argv: list[str] | None = None) -> int:
             "already present.\n",
             encoding="utf-8",
         )
+
+    if args.universal:
+        verify_universal(out)
 
     print(f"release: {out}")
     if args.dir:

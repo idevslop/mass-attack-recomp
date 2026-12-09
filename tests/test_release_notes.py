@@ -19,8 +19,7 @@ class ReleaseNotesTests(unittest.TestCase):
         for suffix in (
             "Windows-x64-Setup.exe",
             "Linux-x64.run",
-            "macOS-arm64.pkg",
-            "macOS-x64.pkg",
+            "macOS-universal.pkg",
             "Android-arm64.apk",
         ):
             self.assertIn(
@@ -43,12 +42,13 @@ class ReleaseNotesTests(unittest.TestCase):
         assets = {
             "MassAttackRecomp-0.1.0-Windows-x64-Setup.exe",
             "MassAttackRecomp-0.1.0-Linux-x64.run",
-            "MassAttackRecomp-0.1.0-macOS-x64.pkg",
+            "MassAttackRecomp-0.1.0-macOS-universal.pkg",
             "MassAttackRecomp-0.1.0-Android-arm64.apk",
         }
         table = release_notes.download_table("v0.1.0", assets=assets)
         self.assertIn("Windows-x64-Setup.exe", table)
-        self.assertIn("macOS-x64.pkg", table)
+        self.assertIn("macOS-universal.pkg", table)
+        self.assertNotIn("macOS-x64.pkg", table)
         self.assertNotIn("macOS-arm64.pkg", table)
         self.assertNotIn("macOS Apple Silicon", table)
 

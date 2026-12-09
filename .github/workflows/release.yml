@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version label for a manual dry run (defaults to the ref name)
+        required: false
+        default: ""
 
 concurrency:
   group: release-${{ github.ref }}
@@ -45,7 +50,7 @@ jobs:
         run: python tools/fetch_toolchain.py --out work/toolchain/llvm-mingw
 
       - name: Build MassAttackLauncher
-        run: python tools/build_launcher_exe.py --version "${{ github.ref_name }}"
+        run: python tools/build_launcher_exe.py --version "${{ inputs.version || github.ref_name }}"
 
       - name: Stage live-overlay toolchain
         run: python tools/build_overlay_toolchain.py
@@ -53,7 +58,7 @@ jobs:
       - name: Package release folder
         shell: pwsh
         run: |
-          $name = "MassAttackRecomp-${{ github.ref_name }}-Windows-x64"
+          $name = "MassAttackRecomp-${{ inputs.version || github.ref_name }}-Windows-x64"
           python tools/package_release.py `
             --out "dist/$name" `
             --toolchain "work/toolchain/llvm-mingw/bin" `
@@ -63,7 +68,7 @@ jobs:
       - name: Smoke-test packaged launcher
         shell: pwsh
         run: |
-          $name = "MassAttackRecomp-${{ github.ref_name }}-Windows-x64"
+          $name = "MassAttackRecomp-${{ inputs.version || github.ref_name }}-Windows-x64"
           python -c "from pathlib import Path; p=Path('work/fake-usa.nds'); p.parent.mkdir(parents=True, exist_ok=True); d=bytearray(512); d[0x0C:0x10]=b'TADE'; p.write_bytes(d)"
           & "dist/$name/MassAttackLauncher.exe" --prepare --dry-run --game work/fake-usa.nds --work work/fake-usa
 
@@ -73,11 +78,11 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         run: |
-          $name = "MassAttackRecomp-${{ github.ref_name }}-Windows-x64"
+          $name = "MassAttackRecomp-${{ inputs.version || github.ref_name }}-Windows-x64"
           python tools/build_installer.py `
             --kind windows `
             --release "dist/$name" `
-            --version "${{ github.ref_name }}" `
+            --version "${{ inputs.version || github.ref_name }}" `
             --arch x64 `
             --out dist
 
@@ -126,11 +131,11 @@ jobs:
         run: python tools/fetch_sdl3.py
 
       - name: Build MassAttackLauncher
-        run: python tools/build_launcher_exe.py --version "${{ github.ref_name }}"
+        run: python tools/build_launcher_exe.py --version "${{ inputs.version || github.ref_name }}"
 
       - name: Package release folder
         run: |
-          name="MassAttackRecomp-${{ github.ref_name }}-Linux-x64"
+          name="MassAttackRecomp-${{ inputs.version || github.ref_name }}-Linux-x64"
           python tools/package_release.py \
             --out "dist/$name" \
             --sdl3-prefix "work/toolchains/SDL3-3.4.10" \
@@ -138,17 +143,17 @@ jobs:
 
       - name: Smoke-test packaged launcher
         run: |
-          name="MassAttackRecomp-${{ github.ref_name }}-Linux-x64"
+          name="MassAttackRecomp-${{ inputs.version || github.ref_name }}-Linux-x64"
           python -c "from pathlib import Path; p=Path('work/fake-usa.nds'); p.parent.mkdir(parents=True, exist_ok=True); d=bytearray(512); d[0x0C:0x10]=b'TADE'; p.write_bytes(d)"
           "./dist/$name/MassAttackLauncher" --prepare --dry-run --game work/fake-usa.nds --work work/fake-usa
 
       - name: Build Linux installer
         run: |
-          name="MassAttackRecomp-${{ github.ref_name }}-Linux-x64"
+          name="MassAttackRecomp-${{ inputs.version || github.ref_name }}-Linux-x64"
           python tools/build_installer.py \
             --kind linux \
             --release "dist/$name" \
-            --version "${{ github.ref_name }}" \
+            --version "${{ inputs.version || github.ref_name }}" \
             --arch x64 \
             --out dist
 
@@ -161,80 +166,77 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
-  macos-x64:
-    name: macOS release (x64)
+  macos:
+    name: macOS release (universal)
     runs-on: macos-15-intel
     env:
-      ARCH: x64
+      ARCH: universal
     steps:
       - name: Check out with submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            requirements-launcher.txt
+      - name: Install universal2 Python
+        run: |
+          curl -fsSLO https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg
+          sudo installer -pkg python-3.12.10-macos11.pkg -target /
+          /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 \
+            -c "import sys, subprocess; print('python arches:', subprocess.check_output(['lipo', '-archs', sys.executable], text=True).strip())"
 
-      - name: Install Python tools
-        run: python -m pip install -r requirements-dev.txt -r requirements-launcher.txt
+      - name: Set up universal2 Python and Tk
+        run: |
+          /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -m venv .venv-macos
+          .venv-macos/bin/python -m pip install --upgrade pip
+          .venv-macos/bin/python -m pip install -r requirements-dev.txt -r requirements-launcher.txt
+          echo "$PWD/.venv-macos/bin" >> "$GITHUB_PATH"
 
       - name: Build nds_recompile
-        run: python tools/build_ndsrecomp.py --recompiler-only --work work/ndsrecomp --jobs 4
+        run: python tools/build_ndsrecomp.py --recompiler-only --work work/ndsrecomp --jobs 4 --universal
 
       - name: Build SDL3
-        run: python tools/fetch_sdl3.py
-
-      - name: Set up Tk-enabled launcher Python
-        run: |
-          brew install python@3.12 python-tk@3.12
-          python_bin="$(brew --prefix python@3.12)/bin/python3.12"
-          "$python_bin" -c "import tkinter; print('Tk', tkinter.TkVersion)"
-          "$python_bin" -m venv "$RUNNER_TEMP/launcher-venv"
-          "$RUNNER_TEMP/launcher-venv/bin/python" -m pip install --upgrade pip
-          "$RUNNER_TEMP/launcher-venv/bin/python" -m pip install -r requirements-launcher.txt
+        run: python tools/fetch_sdl3.py --universal
 
       - name: Build MassAttackLauncher
-        run: |
-          "$RUNNER_TEMP/launcher-venv/bin/python" tools/build_launcher_exe.py --version "${{ github.ref_name }}"
+        run: python tools/build_launcher_exe.py --version "${{ inputs.version || github.ref_name }}" --universal
 
       - name: Package release folder
         run: |
-          name="MassAttackRecomp-${{ github.ref_name }}-macOS-${{ env.ARCH }}"
+          name="MassAttackRecomp-${{ inputs.version || github.ref_name }}-macOS-${{ env.ARCH }}"
           python tools/package_release.py \
             --out "dist/$name" \
             --sdl3-prefix "work/toolchains/SDL3-3.4.10" \
+            --universal \
             --dir
 
       - name: Smoke-test packaged launcher
         run: |
-          name="MassAttackRecomp-${{ github.ref_name }}-macOS-${{ env.ARCH }}"
+          name="MassAttackRecomp-${{ inputs.version || github.ref_name }}-macOS-${{ env.ARCH }}"
           python -c "from pathlib import Path; p=Path('work/fake-usa.nds'); p.parent.mkdir(parents=True, exist_ok=True); d=bytearray(512); d[0x0C:0x10]=b'TADE'; p.write_bytes(d)"
           "./dist/$name/MassAttackLauncher" --check-tk
           "./dist/$name/MassAttackLauncher" --prepare --dry-run --game work/fake-usa.nds --work work/fake-usa
 
       - name: Build macOS installer
         run: |
-          name="MassAttackRecomp-${{ github.ref_name }}-macOS-${{ env.ARCH }}"
+          name="MassAttackRecomp-${{ inputs.version || github.ref_name }}-macOS-${{ env.ARCH }}"
           python tools/build_installer.py \
             --kind macos \
             --release "dist/$name" \
-            --version "${{ github.ref_name }}" \
+            --version "${{ inputs.version || github.ref_name }}" \
             --arch "${{ env.ARCH }}" \
             --out dist
 
       - name: Smoke-test macOS app bundle
         run: |
-          tag="${{ github.ref_name }}"
+          tag="${{ inputs.version || github.ref_name }}"
           name="MassAttackRecomp-${tag#v}-macOS-${{ env.ARCH }}"
           rm -rf work/mac-app
           mkdir -p work/mac-app
           unzip -q "dist/$name.zip" -d work/mac-app
+          arches=$(lipo -archs "work/mac-app/Mass Attack Recomp.app/Contents/MacOS/MassAttackLauncher")
+          echo "launcher arches: $arches"
+          echo "$arches" | grep -q x86_64
+          echo "$arches" | grep -q arm64
           "./work/mac-app/Mass Attack Recomp.app/Contents/MacOS/MassAttackLauncher" --check-tk
           "./work/mac-app/Mass Attack Recomp.app/Contents/MacOS/MassAttackLauncher" \
             --prepare --dry-run --game work/fake-usa.nds --work work/fake-usa-app
@@ -250,11 +252,7 @@ jobs:
 
   publish:
     name: Attach release assets
-    # The optional macOS arm64 build lives in release-macos-arm64.yml. Hosted
-    # arm64 capacity is often exhausted for hours, and a cancelled leg would
-    # fail the whole tag run, so it is dispatched manually and attached when it
-    # succeeds.
-    needs: [windows, linux, macos-x64]
+    needs: [windows, linux, macos]
     # Publish when the desktop builds that succeeded have artifacts. A missing
     # platform must not hide the release; the notes table only lists assets
     # that were actually built.
@@ -290,11 +288,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 tools/release_notes.py \
-            --version "${{ github.ref_name }}" \
+            --version "${{ inputs.version || github.ref_name }}" \
             --repo "${{ github.repository }}" \
             --assets release > /tmp/downloads.md
-          gh release view "${{ github.ref_name }}" \
+          gh release view "${{ inputs.version || github.ref_name }}" \
             --json body -q .body > /tmp/body.md
           cat /tmp/downloads.md /tmp/body.md > /tmp/notes.md
-          gh release edit "${{ github.ref_name }}" \
+          gh release edit "${{ inputs.version || github.ref_name }}" \
             --notes-file /tmp/notes.md

@@ -73,11 +73,12 @@ class InstallerTests(unittest.TestCase):
             out = Path(folder) / "out"
 
             result = build_installer.build_macos_command(
-                release, out, "1.2.3", "arm64"
+                release, out, "1.2.3", "universal"
             )
 
             self.assertEqual(
-                result.name, "MassAttackRecomp-1.2.3-macOS-arm64-Installer.command"
+                result.name,
+                "MassAttackRecomp-1.2.3-macOS-universal-Installer.command",
             )
             data = result.read_bytes()
             lines = data.split(b"\n")
@@ -174,12 +175,12 @@ class InstallerTests(unittest.TestCase):
             out = Path(folder) / "out"
             out.mkdir()
             result = build_installer.build_macos_zip(
-                release, out, "1.2.3", "arm64"
+                release, out, "1.2.3", "universal"
             )
             with zipfile.ZipFile(result) as archive:
                 names = set(archive.namelist())
         self.assertEqual(
-            result.name, "MassAttackRecomp-1.2.3-macOS-arm64.zip"
+            result.name, "MassAttackRecomp-1.2.3-macOS-universal.zip"
         )
         self.assertIn("recomplauncher.json", names)
         self.assertTrue(
