@@ -3,7 +3,8 @@
 
 The palette and typography follow the rest of idevslop's projects: black
 surfaces, thin white rules, monospace labels, and the supplied pixel mark.
-Kept deliberately plain so the build log and the settings stay responsive.
+Motion is limited to short intro fades and state changes driven by the shared
+timer in launcher_motion, which stops when nothing is animating.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from tkinter import filedialog, font as tkfont, messagebox, ttk
 
 import launcher
 import launcher_bindings
+import launcher_motion
 import launcher_progress
 import launcher_remap
 import launcher_update_ui
@@ -245,23 +247,6 @@ def _style(root: tk.Tk, mono: str) -> ttk.Style:
         foreground=[("selected", BG)],
     )
     style.configure(
-        "TProgressbar",
-        background=INK,
-        troughcolor=PANEL,
-        bordercolor=PANEL,
-        lightcolor=INK,
-        darkcolor=INK,
-    )
-    style.configure(
-        "Slim.Horizontal.TProgressbar",
-        background=INK,
-        troughcolor=FIELD,
-        bordercolor=LINE,
-        lightcolor=INK,
-        darkcolor=INK,
-        thickness=5,
-    )
-    style.configure(
         "Vertical.TScrollbar",
         background=PANEL,
         troughcolor=BG,
@@ -282,6 +267,8 @@ def run() -> int:
     root.minsize(*minimum)
     mono = _font(root)
     _style(root, mono)
+    motion = launcher_motion.Motion(root)
+    reveal: list[tuple[tk.Misc, str, str]] = []
 
     settings_path = launcher.settings_file().resolve()
     settings: dict = {}
@@ -410,20 +397,26 @@ def run() -> int:
         ttk.Label(header, image=logo, background=BG).grid(
             row=0, column=0, rowspan=3, padx=(0, 18), sticky="w"
         )
-    ttk.Label(header, text="MASS ATTACK", style="Title.TLabel").grid(
-        row=0, column=1, sticky="w"
-    )
-    ttk.Label(header, text="RECOMP", style="Subtitle.TLabel").grid(
-        row=1, column=1, sticky="w"
-    )
-    ttk.Label(
+    title_label = ttk.Label(header, text="MASS ATTACK", style="Title.TLabel")
+    title_label.grid(row=0, column=1, sticky="w")
+    subtitle_label = ttk.Label(header, text="RECOMP", style="Subtitle.TLabel")
+    subtitle_label.grid(row=1, column=1, sticky="w")
+    hint_label = ttk.Label(
         header,
         text="Nintendo DS / native static recompilation",
         style="Hint.TLabel",
-    ).grid(row=2, column=1, sticky="w")
-    ttk.Separator(outer, orient="horizontal").grid(
-        row=1, column=0, sticky="ew", pady=(16, 16)
     )
+    hint_label.grid(row=2, column=1, sticky="w")
+    reveal.extend(
+        [
+            (title_label, "foreground", INK),
+            (subtitle_label, "foreground", DIM),
+            (hint_label, "foreground", FAINT),
+        ]
+    )
+    header_rule = launcher_motion.Rule(outer, motion)
+    header_rule.grid(row=1, column=0, sticky="ew", pady=(12, 12))
+    header_rule.grow(delay=60)
 
     content = ttk.Frame(outer)
     content.grid(row=2, column=0, sticky="nsew")
@@ -443,14 +436,17 @@ def run() -> int:
             highlightthickness=1,
         )
         box.pack(fill="x", pady=(0, 12))
-        tk.Label(
+        heading = tk.Label(
             box,
             text=title,
             bg=PANEL,
             fg=DIM,
             font=(mono, 10, "bold"),
             anchor="w",
-        ).pack(fill="x", padx=12, pady=(10, 0))
+        )
+        heading.pack(fill="x", padx=12, pady=(10, 0))
+        reveal.append((box, "highlightbackground", LINE))
+        reveal.append((heading, "fg", DIM))
         body = tk.Frame(box, bg=PANEL)
         body.pack(fill="both", expand=True, padx=12, pady=(8, 12))
         return body
@@ -538,7 +534,7 @@ def run() -> int:
         """True when a build exists but was made by another launcher build."""
         return launcher.build_needs_rebuild(current_work())
 
-    game = panel(left, "GAME")
+    game = panel(left, "01  GAME")
     field(game, "MASS ATTACK ROM (USA)", rom_var, lambda: browse_rom())
     field(game, "BUILD FOLDER", work_var, lambda: browse_dir(work_var))
     tk.Label(
@@ -550,7 +546,7 @@ def run() -> int:
         anchor="w",
     ).pack(fill="x", pady=(2, 8))
 
-    display = panel(right, "DISPLAY")
+    display = panel(right, "03  DISPLAY")
     display_grid = tk.Frame(display, bg=PANEL)
     display_grid.pack(fill="x")
 
@@ -590,7 +586,7 @@ def run() -> int:
     )
     render_display_grid()
 
-    controls = panel(right, "CONTROLS")
+    controls = panel(right, "04  CONTROLS")
     keyboard_combo = combo_row(
         controls,
         "Keyboard layout",
@@ -632,7 +628,7 @@ def run() -> int:
         command=lambda: reset_controls(),
     ).pack(side="right")
 
-    saves = panel(left, "SAVE DATA")
+    saves = panel(left, "02  SAVE DATA")
     save_row = tk.Frame(saves, bg=PANEL)
     save_row.pack(fill="x")
     ttk.Button(
@@ -652,23 +648,21 @@ def run() -> int:
 
     actions = ttk.Frame(outer)
     actions.grid(row=3, column=0, sticky="ew", pady=(2, 10))
-    build_button = ttk.Button(actions, text="BUILD")
+    button_font = (mono, 10, "bold")
+    build_button = launcher_motion.Pill(actions, motion, "BUILD", button_font)
     build_button.pack(side="left")
-    play_button = ttk.Button(actions, text="PLAY", style="Primary.TButton")
-    rebuild_button = ttk.Button(
+    play_button = launcher_motion.Pill(
+        actions, motion, "PLAY", button_font, solid=True
+    )
+    rebuild_button = launcher_motion.Pill(
         actions,
-        text="REBUILD",
-        style="Ghost.TButton",
+        motion,
+        "REBUILD",
+        button_font,
         command=lambda: on_build(),
     )
     progress_frame = ttk.Frame(actions)
-    progress = ttk.Progressbar(
-        progress_frame,
-        mode="determinate",
-        maximum=100,
-        length=150,
-        style="Slim.Horizontal.TProgressbar",
-    )
+    progress = launcher_motion.Gauge(progress_frame, motion, length=150)
     progress.pack(side="left")
     eta_var = tk.StringVar(value="")
     tk.Label(
@@ -681,27 +675,33 @@ def run() -> int:
         anchor="e",
     ).pack(side="left", padx=(8, 0))
     status_var = tk.StringVar(value="READY")
-    tk.Label(
+    status_label = tk.Label(
         actions,
         textvariable=status_var,
         bg=BG,
         fg=DIM,
         font=(mono, 10, "bold"),
-    ).pack(side="right")
+    )
+    status_label.pack(side="right")
+    beacon = launcher_motion.Beacon(actions, motion)
+    beacon.pack(side="right", padx=(0, 8))
 
     log_box = tk.Frame(
         outer, bg=PANEL, highlightbackground=LINE, highlightthickness=1
     )
     log_box.grid(row=4, column=0, sticky="nsew")
     outer.rowconfigure(4, weight=1)
-    tk.Label(
+    log_heading = tk.Label(
         log_box,
-        text="LOG",
+        text="05  LOG",
         bg=PANEL,
         fg=DIM,
         font=(mono, 10, "bold"),
         anchor="w",
-    ).pack(fill="x", padx=12, pady=(10, 0))
+    )
+    log_heading.pack(fill="x", padx=12, pady=(10, 0))
+    reveal.append((log_box, "highlightbackground", LINE))
+    reveal.append((log_heading, "fg", DIM))
     log_frame = tk.Frame(log_box, bg=PANEL)
     log_frame.pack(fill="both", expand=True, padx=12, pady=(8, 12))
     log = tk.Text(
@@ -823,7 +823,7 @@ def run() -> int:
         nonlocal progress_fraction
         # The launcher's early milestones can arrive slightly out of order.
         progress_fraction = max(progress_fraction, fraction)
-        progress["value"] = progress_fraction * 100.0
+        progress.set(progress_fraction)
         update_eta()
 
     def handle_progress_line(line: str) -> None:
@@ -937,7 +937,9 @@ def run() -> int:
         except ValueError:
             key_values = launcher_bindings.DEFAULT_KEYBOARD
             pad_values = launcher_bindings.DEFAULT_PAD
-        result = launcher_remap.open_remap(root, mono, key_values, pad_values)
+        result = launcher_remap.open_remap(
+            root, mono, key_values, pad_values, motion
+        )
         if result is None:
             return
         key_values, pad_values = result
@@ -981,23 +983,33 @@ def run() -> int:
             append(f"\n{error}\n")
 
     def snapshot() -> dict:
-        return {
-            "rom": rom_var.get(),
-            "work": work_var.get(),
-            "layout": layout_var.get(),
-            "window_scale": scale_var.get(),
-            "window_scale_top": top_scale_var.get(),
-            "window_scale_bottom": bottom_scale_var.get(),
-            "fullscreen": fullscreen_var.get(),
-            "supersampling": supersample_var.get(),
-            "texture_upscale": upscale_var.get(),
-            "antialiasing": aa_var.get(),
-            "virtual_stylus": stylus_var.get(),
-            "keyboard_bindings": keyboard_var.get(),
-            "gamepad_bindings": gamepad_var.get(),
-            "keyboard_preset": keyboard_preset_var.get(),
-            "pad_preset": pad_preset_var.get(),
-        }
+        # Preserve keys the launcher does not own, such as the in-game Saves
+        # page's autosave/autoload policy written while the game was running.
+        data: dict = {}
+        try:
+            data = json.loads(settings_path.read_text(encoding="utf-8"))
+        except Exception:
+            data = {}
+        data.update(
+            {
+                "rom": rom_var.get(),
+                "work": work_var.get(),
+                "layout": layout_var.get(),
+                "window_scale": scale_var.get(),
+                "window_scale_top": top_scale_var.get(),
+                "window_scale_bottom": bottom_scale_var.get(),
+                "fullscreen": fullscreen_var.get(),
+                "supersampling": supersample_var.get(),
+                "texture_upscale": upscale_var.get(),
+                "antialiasing": aa_var.get(),
+                "virtual_stylus": stylus_var.get(),
+                "keyboard_bindings": keyboard_var.get(),
+                "gamepad_bindings": gamepad_var.get(),
+                "keyboard_preset": keyboard_preset_var.get(),
+                "pad_preset": pad_preset_var.get(),
+            }
+        )
+        return data
 
     def save_settings() -> None:
         settings_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1064,34 +1076,39 @@ def run() -> int:
                 play_button.pack(side="left", padx=(0, 8))
             if not rebuild_button.winfo_manager():
                 rebuild_button.pack(side="left")
-            play_button.state(["disabled"] if stale else ["!disabled"])
-            rebuild_button.state(["!disabled"])
+            play_button.enable(not stale)
+            rebuild_button.enable(True)
         else:
             play_button.pack_forget()
             rebuild_button.pack_forget()
             if not build_button.winfo_manager():
                 build_button.pack(side="left")
-            build_button.state(["!disabled"])
+            build_button.enable(True)
         if stale:
             status_var.set("REBUILD REQUIRED")
+            beacon.set("hollow")
         elif built:
             status_var.set("READY")
+            beacon.set("ready")
         else:
             status_var.set("BUILD REQUIRED")
+            beacon.set("hollow")
 
     def run_task(task, label: str, show_progress: bool = False) -> None:
         nonlocal progress_running, progress_buffer, progress_fraction
         nonlocal progress_start, progress_tick_id
-        build_button.state(["disabled"])
-        play_button.state(["disabled"])
-        rebuild_button.state(["disabled"])
+        build_button.enable(False)
+        play_button.enable(False)
+        rebuild_button.enable(False)
         status_var.set(label)
+        beacon.set("busy")
         progress_running = show_progress
         if show_progress:
             progress_buffer = ""
             progress_fraction = 0.0
             progress_start = time.monotonic()
-            progress["value"] = 0
+            progress.reset()
+            progress.busy(True)
             eta_var.set("ETA --:--")
             progress_frame.pack(side="right", padx=(10, 0))
             progress_tick_id = None
@@ -1108,10 +1125,14 @@ def run() -> int:
                 except tk.TclError:
                     pass
                 progress_tick_id = None
+            progress.busy(False)
             progress_frame.pack_forget()
             eta_var.set("")
             refresh_from_disk()
             update_action_buttons()
+            launcher_motion.flash(
+                motion, log_box, "highlightbackground", LINE, INK
+            )
 
         def worker() -> None:
             try:
@@ -1192,15 +1213,20 @@ def run() -> int:
         append("starting...\n")
         run_task(lambda: launcher.play_game(args, extra_args()), "RUNNING")
 
-    build_button.configure(command=on_build)
-    play_button.configure(command=on_play)
+    build_button.set_command(on_build)
+    play_button.set_command(on_play)
     work_var.trace_add("write", update_action_buttons)
     update_action_buttons()
     root.update_idletasks()
     _dark_title_bar(root)
     _center(root)
+    for index, (widget, option, color) in enumerate(reveal):
+        launcher_motion.fade_in(
+            motion, widget, option, color, delay=40 + index * 55
+        )
+    launcher_motion.fade_window(root, motion)
     launcher_update_ui.schedule_update_check(
-        root, current_work(), launcher.app_version(), mono
+        root, current_work(), launcher.app_version(), mono, motion
     )
     root.mainloop()
     return 0

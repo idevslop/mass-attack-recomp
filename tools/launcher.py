@@ -97,7 +97,7 @@ CODEGEN_SOURCE_FILES = (
 )
 # Fallback for source runs. Packaged builds read launcher-version.txt, which
 # build_launcher_exe.py fills from the release tag.
-APP_VERSION = "0.1.2"
+APP_VERSION = "0.2.0"
 
 
 def default_work() -> Path:
@@ -514,14 +514,34 @@ def launcher_identity() -> str:
     return digest.hexdigest()
 
 
+def _hash_tree(digest, directory: Path, label: str) -> None:
+    """Fold every file under ``directory`` into ``digest`` in sorted order."""
+    if not directory.is_dir():
+        return
+    for path in sorted(directory.rglob("*")):
+        if not path.is_file():
+            continue
+        digest.update(label.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.relative_to(directory).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+
+
 def codegen_identity() -> str:
-    """Fingerprint the inputs that change the generated code.
+    """Fingerprint the inputs that change the generated code or runner.
 
     Deliberately excludes the launcher executable and UI modules: a UI-only
     release must not force a rebuild. Frozen builds cover the Python codegen
     modules with LAUNCHER_VERSION; source runs hash them directly. The
     recompiler binary is not hashed because builds need not be bit-identical;
     bump LAUNCHER_VERSION when the recompiler/framework changes.
+
+    The runner patches (for example the in-game Saves menu) are hashed in
+    every mode. They are copied into the runner sources by build_runner.py, so
+    a patch-only change must still invalidate an existing build instead of
+    silently keeping the old runner.
     """
     digest = hashlib.sha1()
     digest.update(LAUNCHER_VERSION.encode("utf-8"))
@@ -530,6 +550,18 @@ def codegen_identity() -> str:
             path = TOOLS / name
             if path.is_file():
                 digest.update(path.read_bytes())
+    else:
+        # The packaged tools directory mirrors the code that was compiled into
+        # the launcher; hash the runner builder so its changes invalidate a
+        # build even when LAUNCHER_VERSION is unchanged.
+        for name in ("build_runner.py", "build_ndsrecomp.py"):
+            path = ROOT / "tools" / name
+            if path.is_file():
+                digest.update(path.read_bytes())
+    # Patches are applied to the runner sources at build time. Hash both the
+    # runner patches and the UI card patch.
+    _hash_tree(digest, ROOT / "patches" / "ndsrecomp", "patches/ndsrecomp")
+    _hash_tree(digest, ROOT / "patches" / "recomp-ui", "patches/recomp-ui")
     version = ROOT / "third_party" / "ndsrecomp" / "VERSION"
     if version.is_file():
         digest.update(version.read_bytes())
@@ -838,6 +870,13 @@ def play_game(args: argparse.Namespace, extra: list[str]) -> int:
     runtime_settings = ["--runtime-settings-path", str(settings_file().resolve())]
     if any(part == "--runtime-settings-path" for part in extra):
         runtime_settings = []
+    # The in-game Saves page persists the session policy in the launcher
+    # settings; turn it back into runner flags for this launch.
+    savestate_policy = [
+        flag
+        for flag in play.savestate_policy_flags(settings_file())
+        if flag not in extra
+    ]
     stage_overlay_toolchain(work)
     live_args: list[str] = []
     live_toolchain = work / "runner" / "overlay_toolchain"
@@ -867,7 +906,7 @@ def play_game(args: argparse.Namespace, extra: list[str]) -> int:
         "--save-path",
         str(save),
         "--",
-    ] + runtime_settings + live_args + extra
+    ] + runtime_settings + savestate_policy + live_args + extra
     if args.dry_run:
         command.insert(command.index("--"), "--dry-run")
     return play.main(command)

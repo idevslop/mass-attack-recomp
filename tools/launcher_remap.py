@@ -9,10 +9,12 @@ encoding the runner expects, so players never have to type numeric codes.
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 import tkinter as tk
 from tkinter import ttk
 
+import launcher_motion
 from launcher_bindings import (
     BUTTONS,
     DEFAULT_KEYBOARD,
@@ -182,6 +184,7 @@ class RemapDialog(tk.Toplevel):
         keyboard: tuple[int, ...],
         gamepad: tuple[int, ...],
         on_save,
+        motion: launcher_motion.Motion,
     ) -> None:
         super().__init__(parent)
         self.title("Remap controls")
@@ -190,12 +193,16 @@ class RemapDialog(tk.Toplevel):
         self.transient(parent)
         self.mono = mono
         self.on_save = on_save
+        self.motion = motion
         self.key_values = tuple(keyboard)
         self.pad_values = tuple(gamepad)
         self.key_vars = [tk.StringVar(self) for _ in BUTTONS]
         self.pad_vars = [tk.StringVar(self) for _ in BUTTONS]
         self.key_buttons: dict[int, ttk.Button] = {}
         self.pad_buttons: dict[int, ttk.Button] = {}
+        self.value_labels: dict[tuple[str, int], tk.Label] = {}
+        self._pulse_label: tk.Label | None = None
+        self._pulse_key = object()
         self.capture_kind: str | None = None
         self.capture_index: int | None = None
         self._key_handler = None
@@ -216,6 +223,7 @@ class RemapDialog(tk.Toplevel):
         _dark_title_bar(self)
         self.focus_force()
         self._schedule_poll(100)
+        launcher_motion.fade_window(self, motion)
 
     def _build(self) -> None:
         outer = ttk.Frame(self, padding=(20, 18, 20, 14))
@@ -342,6 +350,7 @@ class RemapDialog(tk.Toplevel):
                 width=18,
             )
             value.grid(row=row, column=1, sticky="ew", padx=(8, 10), pady=3)
+            self.value_labels[(kind, index)] = value
             bind = ttk.Button(
                 page,
                 text="BIND",
@@ -388,6 +397,7 @@ class RemapDialog(tk.Toplevel):
         self.capture_index = index
         buttons = self.key_buttons if kind == "key" else self.pad_buttons
         buttons[index].configure(text="PRESS...")
+        self._start_pulse(self.value_labels[(kind, index)])
         if kind == "key":
             self._status.set(f"Press a key for {BUTTONS[index]}. Esc cancels.")
             self._key_handler = self.bind("<KeyPress>", self._on_key, add="+")
@@ -508,7 +518,34 @@ class RemapDialog(tk.Toplevel):
         self._refresh()
         self._status.set("Default keyboard and controller layouts restored.")
 
+    def _start_pulse(self, label: tk.Label) -> None:
+        self._stop_pulse()
+        if not self.motion.enabled:
+            return
+        self._pulse_label = label
+        clock = [0.0]
+
+        def step(dt: float) -> bool:
+            clock[0] += dt
+            wave = 0.5 + 0.5 * math.sin(clock[0] * math.tau * 1.6)
+            label.configure(
+                highlightbackground=launcher_motion.lerp_color(LINE, INK, wave)
+            )
+            return True
+
+        self.motion.run(self._pulse_key, step)
+
+    def _stop_pulse(self) -> None:
+        self.motion.stop(self._pulse_key)
+        if self._pulse_label is not None:
+            try:
+                self._pulse_label.configure(highlightbackground=LINE)
+            except tk.TclError:
+                pass
+            self._pulse_label = None
+
     def _end_capture(self, message: str | None = None) -> None:
+        self._stop_pulse()
         if self._key_handler is not None:
             try:
                 self.unbind("<KeyPress>", self._key_handler)
@@ -603,12 +640,13 @@ def open_remap(
     mono: str,
     keyboard: tuple[int, ...],
     gamepad: tuple[int, ...],
+    motion: launcher_motion.Motion,
 ) -> tuple[tuple[int, ...], tuple[int, ...]] | None:
     result: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {}
 
     def save(keys: tuple[int, ...], pads: tuple[int, ...]) -> None:
         result["value"] = (keys, pads)
 
-    dialog = RemapDialog(parent, mono, keyboard, gamepad, save)
+    dialog = RemapDialog(parent, mono, keyboard, gamepad, save, motion)
     parent.wait_window(dialog)
     return result.get("value")

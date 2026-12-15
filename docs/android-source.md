@@ -55,6 +55,34 @@ it before release.
 The current source also contains the GLES 3D compute backend, the Android
 EGL pbuffer readback path and `--screen-scale fit|integer`. Build the release
 runner with `-DNDS_ENABLE_COMPUTE_RENDERER=ON
--DNDS_ACCELERATED_RENDERER=COMPUTE -DNDS_USE_GLES=ON`; the resulting
+-DNDS_ACCELERATED_RENDERER=COMPUTE -DNDS_USE_GLES=ON
+-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`; the resulting
 `libmain.so` links `libGLESv3.so` and `libEGL.so`. The 0.1.2 build reconfigured
-CMake and rebuilt `libmain.so` and `libbuild.so` from this source tree.
+CMake and rebuilt `libmain.so` and `libbuild.so` from this source tree. LTO is
+enabled for release Android builds because the software 3D fallback is CPU
+bound on lower-end devices.
+
+`build_libbuild.ps1` rebuilds the in-process build service from
+`build_jni.cpp`, `rom_extract.cpp`, the SHA-1 helper and the QBE tool objects.
+
+## On-device build cache
+
+`build_jni.cpp` keeps four persistent acceleration artifacts in the app's
+private `files/` directory:
+
+- `qbe-cap-skip.txt`: bank shards whose QBE stage exceeded the per-child RSS
+  cap, with their size and SHA-1. Matching shards go straight to TCC next time.
+- `obj/`: one object per generated shard, reused when it is newer than the
+  source, its generated header and the shared include headers. The
+  `obj/.cache-key` stamp invalidates the cache when the compiler inputs change.
+- `banks_c/.<bank>.recompile`: the recompiler output stamp for that bank,
+  keyed by ROM SHA-1, config contents and the `libnds_recompile.so` identity.
+  A matching stamp skips `nds_recompile` and keeps the existing shards.
+- `banks/`: the linked, read-only bank modules.
+
+The driver compiles independent shards with two forked workers and a 350 MB
+per-child cap. On Android's direct-boot path it also skips the ROM boot-block
+bank (`kma_arm9_boot`), which is never executed and cannot be linked by TCC;
+the manifest keeps a zero-byte placeholder for compatibility. Deleting
+`banks/`, `banks_c/`, `obj/`, `images/` and `qbe-cap-skip.txt` forces a clean
+first build.

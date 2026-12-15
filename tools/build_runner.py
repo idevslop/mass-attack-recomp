@@ -522,8 +522,83 @@ def apply_runtime_menu_patch(framework: Path, ui: Path) -> None:
 """
         if apply_anchor in text:
             text = text.replace(apply_anchor, apply_block, 1)
+
         frontend.write_text(text, encoding="utf-8")
         print("added themed runtime settings menu")
+
+
+    # The submodule already carries the KMA menu marker; route drawing and
+    # input for the Saves section through the grid regardless of whether the
+    # marker was just installed above.
+    text = frontend.read_text(encoding="utf-8", errors="ignore")
+    changed = False
+    overlay_old = """    recomp_runtime_ui_render_argb8888(
+        ui, surface.data(), width, height, width * sizeof(uint32_t));"""
+    overlay_new = """    kma_runtime_menu_render_argb8888(
+        ui, surface.data(), width, height, width * sizeof(uint32_t));"""
+    if overlay_old in text:
+        text = text.replace(overlay_old, overlay_new, 1)
+        changed = True
+    key_old = """                if (known && runtime_ui &&
+                    recomp_runtime_ui_handle_input(
+                        runtime_ui, menu_input, event.type == SDL_KEYDOWN,
+                        event.key.repeat)) {
+                    finish_runtime_menu_input(was_open);
+                    continue;
+                }
+"""
+    key_new = """                if (known && runtime_ui &&
+                    kma_runtime_menu_grid_input(
+                        &runtime_menu_state, menu_input,
+                        event.type == SDL_KEYDOWN, event.key.repeat)) {
+                    finish_runtime_menu_input(was_open);
+                    continue;
+                }
+                if (known && runtime_ui &&
+                    recomp_runtime_ui_handle_input(
+                        runtime_ui, menu_input, event.type == SDL_KEYDOWN,
+                        event.key.repeat)) {
+                    kma_runtime_menu_grid_sync(&runtime_menu_state);
+                    finish_runtime_menu_input(was_open);
+                    continue;
+                }
+"""
+    if key_old in text:
+        text = text.replace(key_old, key_new, 1)
+        changed = True
+    pad_old = """                if (runtime_menu_controller_input(button, &menu_input) &&
+                    runtime_ui &&
+                    recomp_runtime_ui_handle_input(
+                        runtime_ui, menu_input,
+                        event.type == SDL_CONTROLLERBUTTONDOWN, false)) {
+                    finish_runtime_menu_input(was_open);
+                    continue;
+                }
+"""
+    pad_new = """                if (runtime_menu_controller_input(button, &menu_input) &&
+                    runtime_ui &&
+                    kma_runtime_menu_grid_input(
+                        &runtime_menu_state, menu_input,
+                        event.type == SDL_CONTROLLERBUTTONDOWN, false)) {
+                    finish_runtime_menu_input(was_open);
+                    continue;
+                }
+                if (runtime_menu_controller_input(button, &menu_input) &&
+                    runtime_ui &&
+                    recomp_runtime_ui_handle_input(
+                        runtime_ui, menu_input,
+                        event.type == SDL_CONTROLLERBUTTONDOWN, false)) {
+                    kma_runtime_menu_grid_sync(&runtime_menu_state);
+                    finish_runtime_menu_input(was_open);
+                    continue;
+                }
+"""
+    if pad_old in text:
+        text = text.replace(pad_old, pad_new, 1)
+        changed = True
+    if changed:
+        frontend.write_text(text, encoding="utf-8")
+        print("added KMA saves grid hooks")
 
     apply_recomp_ui_patch(ui)
 
@@ -1692,6 +1767,76 @@ int recomp_runtime_ui_item_visible(const RecompRuntimeUi *ui,
         if changed:
             runtime.write_text(text, encoding="utf-8")
             print("themed the runtime menu presentation")
+
+    # KMA saves grid renderer: copy the include next to the card include and
+    # declare its model/entry point in the public header.
+    grid_source = (
+        ROOT / "patches" / "recomp-ui" / "runtime_menu_saves_grid_argb.inc"
+    )
+    if runtime.is_file() and grid_source.is_file():
+        grid_target = runtime.parent / "runtime_menu_saves_grid_argb.inc"
+        grid_text = grid_source.read_text(encoding="utf-8")
+        if (not grid_target.is_file()
+                or grid_target.read_text(encoding="utf-8") != grid_text):
+            grid_target.write_text(grid_text, encoding="utf-8")
+        text = runtime.read_text(encoding="utf-8", errors="ignore")
+        changed = False
+        include = '#include "runtime_menu_saves_grid_argb.inc"'
+        if include not in text:
+            card_include = '#include "runtime_menu_card_argb.inc"'
+            if card_include in text:
+                text = text.replace(
+                    card_include,
+                    card_include + "\n" + include,
+                    1,
+                )
+                changed = True
+        if changed:
+            runtime.write_text(text, encoding="utf-8")
+            print("added KMA saves grid renderer")
+    if header.is_file():
+        text = header.read_text(encoding="utf-8", errors="ignore")
+        if "RECOMP_RUNTIME_UI_HAS_SAVES_GRID" not in text:
+            anchor = "#ifdef __cplusplus\n}\n#endif"
+            position = text.rfind(anchor)
+            if position >= 0:
+                grid_decl = """/*
+ * KMA saves grid presentation: the host supplies the slot model and decoded
+ * preview thumbnails; the renderer draws the card-style 5x2 grid.
+ */
+#define RECOMP_RUNTIME_UI_HAS_SAVES_GRID 1
+
+typedef struct RecompRuntimeUiSavesSlot {
+    int exists;
+    int is_auto;
+    int preview_width;
+    int preview_height;
+    const uint32_t *preview;
+} RecompRuntimeUiSavesSlot;
+
+typedef struct RecompRuntimeUiSavesGrid {
+    const RecompRuntimeUiSavesSlot *slots;
+    int slot_count;
+    int selected;
+    int focus;
+    int autosave_on;
+    int autoload_on;
+    int dialog;
+    const char *dialog_title;
+    const char *const *dialog_actions;
+    int dialog_action_count;
+    int dialog_selected;
+    const char *status;
+} RecompRuntimeUiSavesGrid;
+
+void recomp_runtime_ui_render_saves_grid_argb(
+    const RecompRuntimeUiSavesGrid *grid, void *pixels, int width, int height,
+    int pitch_bytes);
+
+"""
+                text = text[:position] + grid_decl + text[position:]
+                header.write_text(text, encoding="utf-8")
+                print("added KMA saves grid declarations")
 
 
 def copy_sdl3_runtime(prefix: Path, runner: Path) -> None:

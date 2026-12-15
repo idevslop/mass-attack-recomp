@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import launcher
+import launcher_motion
 import launcher_update
 
 BG = "#0b0b0b"
@@ -21,10 +22,15 @@ INK = "#f2f2f2"
 DIM = "#a8a8a8"
 FAINT = "#6f6f6f"
 ERROR = "#e27070"
+SLIDE_PX = 56
 
 
 def schedule_update_check(
-    root: tk.Tk, work: Path, current_version: str, mono: str
+    root: tk.Tk,
+    work: Path,
+    current_version: str,
+    mono: str,
+    motion: launcher_motion.Motion,
 ) -> None:
     """Check GitHub off the Tk thread and show a toast when newer."""
     results: queue.Queue = queue.Queue()
@@ -53,7 +59,7 @@ def schedule_update_check(
             return
         if release is not None:
             launcher.emit(f"update available: v{release.version}")
-            UpdateToast(root, Path(work), current_version, mono, release)
+            UpdateToast(root, Path(work), current_version, mono, release, motion)
         else:
             launcher.emit(f"update check: v{current_version} is current")
 
@@ -68,6 +74,7 @@ class UpdateToast:
         current_version: str,
         mono: str,
         release: launcher_update.ReleaseInfo,
+        motion: launcher_motion.Motion,
     ) -> None:
         self.root = root
         self.work = work
@@ -88,6 +95,15 @@ class UpdateToast:
         )
         self.frame.place(relx=1.0, rely=1.0, anchor="se", x=-18, y=-18)
         self.frame.lift()
+        self._slide = launcher_motion.Eased(
+            motion,
+            0.0,
+            9.0,
+            on_change=self._place,
+            on_settle=self._settled,
+        )
+        self._place(0.0)
+        self._slide.set(1.0)
         tk.Frame(self.frame, bg=INK, height=2).pack(fill="x")
         inner = tk.Frame(self.frame, bg=PANEL)
         inner.pack(fill="both", expand=True, padx=16, pady=13)
@@ -141,12 +157,7 @@ class UpdateToast:
         )
         self.notes_button.pack(side="left", padx=(8, 0))
 
-        self.progress = ttk.Progressbar(
-            inner,
-            style="Slim.Horizontal.TProgressbar",
-            mode="determinate",
-            maximum=100,
-        )
+        self.progress = launcher_motion.Gauge(inner, motion, length=300)
         self.status = tk.Label(
             inner,
             text="",
@@ -169,11 +180,21 @@ class UpdateToast:
         )
         self.root.after(100, self._poll)
 
+    def _place(self, value: float) -> None:
+        offset = -18 + (1.0 - value) * SLIDE_PX
+        self.frame.place_configure(y=int(round(offset)))
+
+    def _settled(self) -> None:
+        if self.closed:
+            self.frame.destroy()
+
     def close(self) -> None:
+        if self.closed:
+            return
         self.closed = True
         if self.cancel is not None:
             self.cancel.set()
-        self.frame.destroy()
+        self._slide.set(0.0)
 
     def release_notes(self) -> None:
         webbrowser.open(self.release.html_url)
@@ -187,7 +208,8 @@ class UpdateToast:
         self.error.pack_forget()
         self.status.configure(text="Downloading update...")
         self.status.pack(fill="x", pady=(9, 0))
-        self.progress["value"] = 0
+        self.progress.reset()
+        self.progress.busy(True)
         self.progress.pack(fill="x", pady=(8, 0))
         self.cancel = threading.Event()
 
@@ -219,7 +241,7 @@ class UpdateToast:
             kind = event[0]
             if kind == "progress":
                 _, fraction, read, total = event
-                self.progress["value"] = max(0.0, min(100.0, fraction * 100.0))
+                self.progress.set(fraction)
                 if total:
                     message = (
                         f"Downloading update... {read / 1048576:.1f} / "
@@ -230,6 +252,7 @@ class UpdateToast:
                 self.status.configure(text=message)
             elif kind == "error":
                 self.downloading = False
+                self.progress.busy(False)
                 self.install_button.configure(text="TRY AGAIN")
                 self.install_button.state(["!disabled"])
                 self.status.configure(text="Download failed.")
@@ -238,7 +261,8 @@ class UpdateToast:
             elif kind == "done":
                 self.downloading = False
                 self.downloaded = Path(event[1])
-                self.progress["value"] = 100
+                self.progress.busy(False)
+                self.progress.set(1.0)
                 self.status.configure(
                     text="Downloaded. The launcher will close while the installer runs."
                 )

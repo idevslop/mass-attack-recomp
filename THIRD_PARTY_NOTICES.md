@@ -10,9 +10,9 @@ ROMs, game code, extracted assets, keys, BIOS dumps, firmware images or save
 files are distributed. Every build uses the player's own legally obtained dump.
 
 The MIT License in [`LICENSE`](LICENSE) covers **only original project code**.
-It does not relicense the ndsrecomp, melonDS, SDL3, TinyCC, Python, LLVM,
-CMake, Ninja, recomp-ui, Recomp Achievements, rcheevos, cJSON, FreeBIOS,
-xxHash or libslirp code described below.
+It does not relicense the ndsrecomp, melonDS, SDL3, TinyCC, ucpp, cproc, QBE,
+Python, LLVM, CMake, Ninja, recomp-ui, Recomp Achievements, rcheevos, cJSON,
+FreeBIOS, xxHash or libslirp code described below.
 
 ## The two boundaries that matter
 
@@ -49,6 +49,9 @@ any `recompiler/src` or `recompiler/finder` include returns to the runner.
 | FreeBIOS | Optional BIOS replacement in the runner | BSD-2-Clause |
 | SDL3 | Desktop and Android frontend | zlib |
 | TinyCC | Windows overlay compiler, Android on-device compiler | LGPL-2.1-or-later |
+| ucpp | Android on-device build pipeline (`libbuild.so`) | BSD-2-Clause |
+| cproc | Android on-device build pipeline (`libbuild.so`) | ISC |
+| QBE | Android on-device build pipeline (ARM64 code generator, `libbuild.so`) | MIT |
 | Python runtime | Windows overlay toolchain / launcher | PSF-2.0 |
 | LLVM-MinGW + mingw-w64 runtime | Windows release toolchain | Apache-2.0 WITH LLVM-exception; mingw-w64 components keep their own permissive terms |
 | CMake | Desktop release toolchain | BSD-3-Clause |
@@ -101,6 +104,12 @@ Corresponding source for the APK is provided as:
 TinyCC is LGPL-2.1-or-later. The APK keeps it as a separable shared library
 (`libtcc.so`) and the source snapshot includes the TinyCC source, so recipients
 can replace or relink it. SDL3 is zlib-licensed; its notice is included.
+
+The on-device build service also links the ucpp preprocessor (BSD-2-Clause),
+the cproc front end (ISC) and the QBE ARM64 code generator (MIT) into
+`libbuild.so`. Their texts are `licenses/BSD-2-Clause-ucpp.txt`,
+`licenses/ISC-cproc.txt` and `licenses/MIT-QBE.txt`, and their sources are
+included in the Android source snapshot under `work/android/tools/`.
 
 ## Desktop release
 

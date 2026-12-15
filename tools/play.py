@@ -33,6 +33,35 @@ IS_MACOS = sys.platform == "darwin"
 RUNNER_NAME = "nds_runner.exe" if IS_WINDOWS else "nds_runner"
 
 
+def savestate_policy_flags(path: Path) -> list[str]:
+    """Start flags for the session savestate policy saved by the in-game menu.
+
+    The Esc menu writes `autosave` / `autoload` into launcher-settings.json;
+    the runner only knows the flags, so turn them back into arguments here.
+    """
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+    def enabled(key: str) -> bool:
+        value = settings.get(key)
+        if isinstance(value, bool):
+            return value
+        return isinstance(value, str) and value.strip().lower() in {
+            "on",
+            "true",
+            "1",
+        }
+
+    flags: list[str] = []
+    if enabled("autosave"):
+        flags.append("--autosave-on-exit")
+    if enabled("autoload"):
+        flags.append("--autoload-on-start")
+    return flags
+
+
 def find_toolchain(explicit: Path | None) -> Path | None:
     if explicit:
         return explicit
@@ -166,7 +195,12 @@ def main(argv: list[str] | None = None) -> int:
     extra = list(args.extra)
     if extra and extra[0] == "--":
         extra = extra[1:]
-    command += extra
+    policy = [
+        flag
+        for flag in savestate_policy_flags(work / "launcher-settings.json")
+        if flag not in extra
+    ]
+    command += policy + extra
 
     env = os.environ.copy()
     toolchain = args.toolchain
@@ -210,16 +244,47 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print("command:", " ".join(f'"{part}"' if " " in part else part for part in command))
         return 0
-    result = subprocess.run(command, cwd=work, env=env, **no_window())
-    if result.returncode != 0:
-        unsigned = result.returncode & 0xFFFFFFFF
-        print(f"runner exited with {result.returncode} (0x{unsigned:08X})")
+    # The runner writes every diagnostic to stderr (fps and frame split,
+    # governor, savestate, dispatch misses, device model). An exported report
+    # that only captures this script's stdout therefore contains the five
+    # lines above and nothing usable. Merge the streams, and keep a durable
+    # copy of the combined log next to the build.
+    log_path = work / "play-last.log"
+    print("log:", log_path, flush=True)
+    # Runner output carries UTF-8 (arrows, box drawing) that a Windows console
+    # code page cannot encode; never let a diagnostic character kill the run.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    sys.stdout.flush()
+    with open(log_path, "w", encoding="utf-8", errors="replace") as log_file:
+        proc = subprocess.Popen(
+            command,
+            cwd=work,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            **no_window(),
+        )
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            log_file.write(line)
+            log_file.flush()
+        result = proc.wait()
+    if result != 0:
+        unsigned = result & 0xFFFFFFFF
+        print(f"runner exited with {result} (0x{unsigned:08X})")
         if IS_WINDOWS and unsigned == 0xC0000135:
             print(
                 "Windows reported a missing DLL. Run tools/build_runner.py "
                 "again so the MinGW runtime and SDL3 DLLs are copied next to nds_runner.exe."
             )
-    return result.returncode
+    print("log saved to", log_path)
+    return result
 
 
 if __name__ == "__main__":

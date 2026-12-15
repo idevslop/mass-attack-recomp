@@ -46,6 +46,19 @@ class AndroidDiagnosticsTests(unittest.TestCase):
         self.assertIn("KmaInternalLogs.prune(this)", game)
         self.assertIn("KmaInternalLogs.prune(this)", build)
 
+    def test_build_driver_has_cached_parallel_levers(self) -> None:
+        source = (ANDROID / "build_jni.cpp").read_text(encoding="utf-8")
+        for marker in (
+            "kCompileWorkers = 2",
+            "kToolRssLimitKb",
+            "qbe-cap-skip.txt",
+            "recompile-cache",
+            "object cache key changed",
+            "qbe-cap recorded",
+        ):
+            self.assertIn(marker, source)
+        self.assertTrue((ANDROID / "build_libbuild.ps1").is_file())
+
     def test_android_sources_are_reproducible(self) -> None:
         source = ROOT / "work" / "decov5" / "framework" / "ndsrecomp" / "runner"
         self.assertTrue((source / "src" / "android_entry.cpp").is_file())
@@ -89,7 +102,7 @@ class AndroidDiagnosticsTests(unittest.TestCase):
         self.assertIn("GL_EXT_shader_implicit_conversions", support)
         self.assertIn("AdaptShaderSource", support)
         self.assertIn("AdaptShaderSource", host)
-        self.assertIn("GL_EXT_shader_implicit_conversions", host)
+        # Shader adaptation lives in OpenGLSupport; the host only calls it.
         self.assertIn("GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS", host)
         upscale = (runner / "src" / "melonds_compute" / "TextureUpscale.cpp").read_text(
             encoding="utf-8")

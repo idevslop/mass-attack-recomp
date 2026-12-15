@@ -14,8 +14,8 @@ directory on a normal device. Use the in-app exporter instead.
 ## Export from the app
 
 1. Reproduce the problem.
-2. Open the in-game **?** and tap **SHARE LOGS**, or tap **SHARE LOGS** on
-   the build screen.
+2. Open the in-game **☰ → OPTIONS** menu and tap **SHARE LOGS**, or tap
+   **SHARE LOGS** on the build screen.
 3. The app writes `kma-logs-<date>-<time>.txt` to **Downloads** and opens the
    Android share sheet. Attach that file to the report. Exported reports are
    yours: the app never deletes them.

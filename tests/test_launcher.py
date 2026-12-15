@@ -59,6 +59,29 @@ class LauncherTests(unittest.TestCase):
             (Path("custom") / "mods").resolve(),
         )
 
+    def test_savestate_policy_flags_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "launcher-settings.json"
+            self.assertEqual(launcher.play.savestate_policy_flags(path), [])
+            path.write_text(
+                json.dumps({"autosave": "on", "autoload": "off"}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                launcher.play.savestate_policy_flags(path),
+                ["--autosave-on-exit"],
+            )
+            path.write_text(
+                json.dumps({"autosave": True, "autoload": "true"}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                launcher.play.savestate_policy_flags(path),
+                ["--autosave-on-exit", "--autoload-on-start"],
+            )
+            path.write_text("not json", encoding="utf-8")
+            self.assertEqual(launcher.play.savestate_policy_flags(path), [])
+
     def test_has_build_requires_manifest_and_runner(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
@@ -106,6 +129,33 @@ class LauncherTests(unittest.TestCase):
                 json.dumps(state), encoding="utf-8"
             )
             self.assertTrue(launcher.build_needs_rebuild(work))
+
+    def test_codegen_identity_tracks_runner_patches(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            patch_dir = root / "patches" / "ndsrecomp"
+            patch_dir.mkdir(parents=True)
+            patch = patch_dir / "runtime_menu_core.inc"
+            patch.write_text("menu v1", encoding="utf-8")
+            saved = (
+                launcher.ROOT,
+                launcher.TOOLS,
+                launcher.IS_FROZEN,
+            )
+            try:
+                launcher.ROOT = root
+                launcher.TOOLS = root / "tools"
+                launcher.IS_FROZEN = True
+                first = launcher.codegen_identity()
+                patch.write_text("menu v2", encoding="utf-8")
+                second = launcher.codegen_identity()
+            finally:
+                (
+                    launcher.ROOT,
+                    launcher.TOOLS,
+                    launcher.IS_FROZEN,
+                ) = saved
+            self.assertNotEqual(first, second)
 
     def test_extract_zip_rom(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

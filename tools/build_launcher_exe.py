@@ -164,6 +164,7 @@ def build_windows_nuitka(version: str, version_file: Path) -> Path:
         "launcher_update_ui",
         "launcher_remap",
         "launcher_bindings",
+        "launcher_motion",
         "launcher_progress",
         "launcher_update",
     ):

@@ -296,14 +296,30 @@ development packages; Windows needs Inno Setup and the LLVM-MinGW fetch. Use
 
 ## Release checklist
 
+- **Commit and push the submodules before tagging.** The GitHub release
+  workflow checks out the pinned `third_party/ndsrecomp` and
+  `third_party/recomp-ui` commits, and `.gitmodules` sets `ignore = dirty`.
+  Local framework changes left in those working trees (check
+  `git -C third_party/ndsrecomp status --porcelain` and the same for
+  `recomp-ui`) do not reach CI and make the local artifacts irreproducible.
+  Commit them upstream, then commit the updated gitlinks here.
 - Bump `LAUNCHER_VERSION` in `tools/launcher.py` **only** when the generated
   banks, the runner, the recompiler, or the seed/decoder logic changes. UI-only
   releases keep the value so players are not forced to rebuild. Current codegen
-  version: `0.2.8`.
+  version: `0.2.9`.
 - On Windows, run `python tools/build_overlay_toolchain.py` before
   `tools/package_release.py`. The installer ships `overlay_toolchain/`; the
   launcher stages it beside the runner and passes `--live-overlay-*`. Linux and
   macOS skip it (TCC is not bundled).
+- Rebuild `libbuild.so` with `powershell -File work/android/build_libbuild.ps1`
+  after changing `build_jni.cpp`, then rebuild the Android runner module with
+  `cmake --build work/android/runner-gles-build --target nds_runner`, and
+  produce the release-signed APK with
+  `python work/android/build_apk.py --ui --release --runner-lib work/android/runner-module-build/libmain.so`
+  and the corresponding source archive with
+  `python tools/package_android_source.py --version <version>`. Verify both
+  with `aapt dump badging`, `apksigner verify --print-certs` and the archive
+  contents check in `tests/test_package_android_source.py`.
 - Update the README and version notes. Every release notes starts with the
   installer table from
   `python tools/release_notes.py --version vX.Y.Z --prepend-to <notes>`; it
@@ -362,6 +378,7 @@ tracking. They are not part of the player-facing README.
 | `tools/launcher_ui.py` | Themed Tkinter window for the desktop launcher |
 | `tools/launcher_bindings.py` | NDS binding parsing, names and key mapping |
 | `tools/launcher_remap.py` | Keyboard and XInput capture dialog |
+| `tools/launcher_motion.py` | Shared animation timer and canvas widgets for the launcher (`KMA_REDUCED_MOTION=1` disables motion) |
 | `tools/launcher_update.py` | GitHub release check and OS-aware installer download |
 | `tools/launcher_update_ui.py` | Bottom-right update toast for the launcher |
 | `tools/render_installer_art.py` | Renders the themed Inno Setup wizard artwork |
@@ -403,6 +420,7 @@ tracking. They are not part of the player-facing README.
 
 ## Further reading
 
+- [Verification and acceptance gates](verification.md)
 - [Bring-up notes](bringup.md)
 - [Boot trace](boot-trace.md)
 - [Plan](plan.md)

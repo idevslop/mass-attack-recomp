@@ -1,8 +1,10 @@
 [submodule "third_party/ndsrecomp"]
 	path = third_party/ndsrecomp
-	url = https://github.com/RetroPortingToolKit/ndsrecomp.git
+	url = https://github.com/idevslop/ndsrecomp.git
+	branch = kma-0.2.0
 	ignore = dirty
 [submodule "third_party/recomp-ui"]
 	path = third_party/recomp-ui
-	url = https://github.com/RetroPortingToolKit/recomp-ui.git
+	url = https://github.com/idevslop/recomp-ui.git
+	branch = kma-0.2.0
 	ignore = dirty

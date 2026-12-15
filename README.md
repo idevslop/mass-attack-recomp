@@ -69,8 +69,9 @@ rebuild and resume. **SCREEN LAYOUT** follows device rotation (stacked in
 portrait, side-by-side in landscape) and the lock icon pins it. Changes apply
 live without restarting the game. **SCREEN SIZE** switches between fit-to-screen
 and integer scaling. On-screen controls are opt-in because the game is
-stylus-driven. If something goes wrong, tap **SHARE LOGS** in the settings panel
-or build screen; see [docs/android-logs.md](docs/android-logs.md).
+stylus-driven. If something goes wrong, tap **SHARE LOGS** in the in-game
+**OPTIONS** menu or on the build screen; see
+[docs/android-logs.md](docs/android-logs.md).
 
 ### macOS: if Gatekeeper blocks the installer
 
@@ -103,6 +104,10 @@ in the launcher.
 
 - Windows 10/11 x64, Linux x64 (glibc 2.35+), macOS 13+ (Intel or Apple
   silicon), or Android 9+ arm64.
+- Android memory and GPU envelope: the on-device ROM build has been validated
+  on a 3.5 GB RAM phone; less memory has not been validated. The accelerated
+  compute renderer needs OpenGL ES 3.2 with at least 8 shader-storage buffer
+  bindings; other devices use the threaded software renderer.
 - Desktop source builds need the Xcode Command Line Tools on macOS, or
   `clang++`/`g++` plus SDL3/X11/Wayland/ALSA development packages on Linux.
 - About 2 GB free for the first desktop build, or about 1.5 GB on Android, and
@@ -180,6 +185,21 @@ Android). The launcher can back up and import them; the previous save is backed
 up before an import. `tools/save_tool.py export --out kirby.dsv --format dsv`
 writes a DeSmuME-compatible save.
 
+The `Esc` menu's **Saves** page shows a 5x2 grid like the Android build:
+the read-only `AUTO` slot plus user slots 1-9, each with a thumbnail preview
+when a state exists (stored in `slotNN.preview` next to `slotNN.nss`). Select a
+tile and press Enter to choose **Save state** or **Load state** (AUTO only
+offers **Load state**). Save files live beside the flash save, one per slot
+under `state/<ROM SHA-1>/slotNN.nss`; `F1`-`F12` load and `Shift`+`F1`-`F12`
+save without opening the menu. **Autosave on close** writes
+the `Auto` slot when the game exits, **Autoload on open** restores it at
+startup, and both choices persist in `launcher-settings.json`. Save states are
+tied to the exact build and ROM, so rebuilds do not silently load stale states.
+Loading a state starts the session with flash persistence detached, so quitting
+without an in-game save cannot overwrite the canonical `kirby.sav` with a
+rolled-back branch. The first in-game save (flash program/erase) after loading
+reattaches persistence and writes the restored branch normally.
+
 Mods live in `<data>/mods`, one folder per mod, with optional `mod.toml`
 metadata and `.ips`/`.bps` patches. Changing mods forces a rebuild and never
 modifies your original ROM. See [docs/mods.md](docs/mods.md) for the format and
@@ -191,9 +211,9 @@ ordering rules. Mods are desktop-only for now.
   launch; later launches are immediate. On Android the same build runs on the
   phone and is skipped once the banks are ready.
 - **Android install or performance problems.** Allow installs from the app used
-  to open the APK, and use **☰ → SHARE LOGS** for performance or bank-loading
-  issues. The report includes the render driver, bank counts, FPS lines and
-  module permissions. See [docs/android-logs.md](docs/android-logs.md).
+  to open the APK, and use **☰ → OPTIONS → SHARE LOGS** for performance or
+  bank-loading issues. The report includes the render driver, bank counts, FPS
+  lines and module permissions. See [docs/android-logs.md](docs/android-logs.md).
 - **The launcher cannot find build tools.** Use the installer package, where
   the tools are bundled, or install CMake, Ninja and a supported compiler. See
   [Building from source](#building-from-source).

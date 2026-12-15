@@ -124,6 +124,28 @@ bool create_presentation(const NdsFrontendOptions& options,
 
 
 class RuntimeMenuPatchTests(unittest.TestCase):
+    def test_shipped_patch_has_the_saves_page(self) -> None:
+        # The desktop build replaces the framework copy with this file, so a
+        # Saves section that only exists in the submodule never ships.
+        text = (
+            Path(__file__).resolve().parent.parent
+            / "patches"
+            / "ndsrecomp"
+            / "runtime_menu_core.inc"
+        ).read_text(encoding="utf-8")
+        for key in (
+            "saves.slot",
+            "saves.save",
+            "saves.load",
+            "saves.autosave",
+            "saves.autoload",
+        ):
+            self.assertIn(key, text)
+        self.assertIn("kma_refresh_savestate_slot_labels", text)
+        self.assertIn("runtime_menu_visibility_changed", text)
+        self.assertIn('"autosave"', text)
+        self.assertIn('"autoload"', text)
+
     def test_patch_is_idempotent_and_installs_the_menu(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -201,6 +223,95 @@ class RuntimeMenuPatchTests(unittest.TestCase):
             self.assertTrue(inc.is_file())
             self.assertIn("static void recomp_runtime_ui_render_card_argb",
                           inc.read_text(encoding="utf-8"))
+
+    def test_saves_grid_hooks_and_renderer_are_installed(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            framework = root / "third_party" / "ndsrecomp"
+            src = framework / "runner" / "src"
+            src.mkdir(parents=True)
+            grid_snippets = """
+const uint32_t* overlay() {
+    recomp_runtime_ui_render_argb8888(
+        ui, surface.data(), width, height, width * sizeof(uint32_t));
+    return surface.data();
+}
+void keys() {
+    if (true) {
+                if (known && runtime_ui &&
+                    recomp_runtime_ui_handle_input(
+                        runtime_ui, menu_input, event.type == SDL_KEYDOWN,
+                        event.key.repeat)) {
+                    finish_runtime_menu_input(was_open);
+                    continue;
+                }
+    }
+}
+void pad() {
+    if (true) {
+                if (runtime_menu_controller_input(button, &menu_input) &&
+                    runtime_ui &&
+                    recomp_runtime_ui_handle_input(
+                        runtime_ui, menu_input,
+                        event.type == SDL_CONTROLLERBUTTONDOWN, false)) {
+                    finish_runtime_menu_input(was_open);
+                    continue;
+                }
+    }
+}
+} // namespace
+"""
+            frontend = src / "frontend.cpp"
+            frontend.write_text(
+                FRONTEND.replace("} // namespace\n", grid_snippets, 1),
+                encoding="utf-8",
+            )
+
+            ui = root / "third_party" / "recomp-ui"
+            (ui / "src" / "common").mkdir(parents=True)
+            (ui / "src" / "common" / "launcher_theme.h").write_text(
+                THEME, encoding="utf-8"
+            )
+            (ui / "src" / "common" / "recomp_runtime_ui.c").write_text(
+                CARD_RUNTIME, encoding="utf-8"
+            )
+            header = ui / "src" / "recomp_runtime_ui.h"
+            header.write_text(
+                CARD_HEADER + "\n#ifdef __cplusplus\n}\n#endif\n",
+                encoding="utf-8",
+            )
+
+            build_runner.apply_runtime_menu_patch(framework, ui)
+            first_frontend = frontend.read_text(encoding="utf-8")
+            build_runner.apply_runtime_menu_patch(framework, ui)
+            second_frontend = frontend.read_text(encoding="utf-8")
+            self.assertEqual(first_frontend, second_frontend)
+            self.assertEqual(
+                first_frontend.count("kma_runtime_menu_grid_input("), 2
+            )
+            self.assertEqual(
+                first_frontend.count("kma_runtime_menu_grid_sync("), 2
+            )
+            self.assertIn(
+                "kma_runtime_menu_render_argb8888(", first_frontend
+            )
+            self.assertNotIn(
+                "    recomp_runtime_ui_render_argb8888(\n"
+                "        ui, surface.data()",
+                first_frontend,
+            )
+
+            inc = ui / "src" / "common" / "runtime_menu_saves_grid_argb.inc"
+            self.assertTrue(inc.is_file())
+            runtime = (ui / "src" / "common" / "recomp_runtime_ui.c").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn('#include "runtime_menu_saves_grid_argb.inc"',
+                          runtime)
+            header_text = header.read_text(encoding="utf-8")
+            self.assertIn("RECOMP_RUNTIME_UI_HAS_SAVES_GRID", header_text)
+            self.assertIn("recomp_runtime_ui_render_saves_grid_argb",
+                          header_text)
 
     def test_fullscreen_targets_bottom_window_in_separate_mode(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
