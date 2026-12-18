@@ -203,13 +203,14 @@ The desktop launcher is a Tk application, so the build Python must be able to
 `tools/build_launcher_exe.py` fails before packaging when Tk is missing and
 runs the frozen launcher's `--check-tk` self-test before reporting success.
 
-This produces a single executable on Windows: `dist/MassAttackLauncher.exe`. It uses
-Nuitka onefile and unpacks once into a persistent cache under
-`%LOCALAPPDATA%\idevslop\Mass Attack Recomp\`, so antivirus and temp
-cleaners cannot delete `python312.dll` mid-launch. Linux builds
+On Windows this produces a Nuitka standalone folder at
+`dist/MassAttackLauncher/` containing `MassAttackLauncher.exe` and its
+Python/Tk runtime DLLs. It deliberately does not use a Nuitka onefile
+self-extracting executable, which Windows Defender's ML heuristic flags as
+`Trojan:Win32/Wacatac.B!ml`. `tools/package_release.py` copies the launcher
+folder's contents into the release root. Linux builds
 `dist/MassAttackLauncher/MassAttackLauncher` with PyInstaller (folder plus
-`_internal/`); macOS builds the onefile `dist/MassAttackLauncher`.
-`tools/package_release.py` copies whichever layout was produced. One program
+`_internal/`); macOS builds the onefile `dist/MassAttackLauncher`. One program
 does both sides: `--prepare` prints `progress ...` lines for launchers, and the
 no-argument desktop window never shows a console (the GUI-subsystem launcher
 keeps inherited stdout pipes).
@@ -383,7 +384,7 @@ tracking. They are not part of the player-facing README.
 | `tools/launcher_update_ui.py` | Bottom-right update toast for the launcher |
 | `tools/render_installer_art.py` | Renders the themed Inno Setup wizard artwork |
 | `tools/subprocess_util.py` | Keeps helper processes off the desktop console |
-| `tools/build_launcher_exe.py` | Packages `MassAttackLauncher` (Nuitka onefile on Windows, PyInstaller elsewhere) |
+| `tools/build_launcher_exe.py` | Packages `MassAttackLauncher` (Nuitka standalone on Windows, PyInstaller elsewhere) |
 | `tools/build_overlay_toolchain.py` | Stages portable Python + TCC + recompiler for runtime shards (Windows) |
 | `tools/build_installer.py` | Builds the Windows `.exe`, Linux `.run` and macOS `.pkg` installers plus the portable RecompLauncher archives |
 | `tools/release_notes.py` | Builds the installer download table for release notes |

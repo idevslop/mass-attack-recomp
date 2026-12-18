@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Locate bundled tools and data in source, PyInstaller and Nuitka builds.
 
-Nuitka does not set ``sys.frozen``. In onefile mode it flattens modules beside
-the unpacked payload, so ``Path(__file__).parent`` is the directory that holds
-``patches/`` and other bundled data. PyInstaller extracts data to ``_MEIPASS``.
+Nuitka does not set ``sys.frozen``. In standalone mode it keeps modules and
+bundled data beside the executable; in onefile mode it flattens modules beside
+the unpacked payload. ``Path(__file__).parent`` therefore covers both layouts.
+PyInstaller extracts data to ``_MEIPASS``.
 A source checkout keeps the repository root above ``tools/``.
 """
 
@@ -21,7 +22,7 @@ def _frozen_dir() -> Path | None:
     if _PYINSTALLER:
         return Path(sys.executable).resolve().parent
     if _COMPILED is not None:
-        # Nuitka rewrites argv[0] to the original onefile path.
+        # Nuitka rewrites argv[0] to the launcher executable path.
         return Path(sys.argv[0]).resolve().parent
     return None
 

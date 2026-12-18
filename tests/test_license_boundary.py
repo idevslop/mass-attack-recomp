@@ -28,12 +28,30 @@ POLYFORM_DIRS = ("recompiler/src", "recompiler/finder")
 MIT_DIRS = ("recompiler/armv4t", "recompiler/support")
 
 
-def patched_runner_src(destination: Path) -> Path:
-    """Export the pinned runner sources, then apply the MIT boundary patch.
+def has_boundary_fix(runner_src: Path) -> bool:
+    """True when the runner already carries the local MIT identity header."""
+    header = runner_src / "codegen_identity.h"
+    overlay = runner_src / "live_overlay.cpp"
+    if not header.is_file() or not overlay.is_file():
+        return False
+    text = overlay.read_text(encoding="utf-8", errors="replace")
+    local_include = re.search(
+        r'^\s*#\s*include\s+"codegen_identity\.h"', text, re.MULTILINE)
+    old_include = re.search(
+        r'^\s*#\s*include\s*[<"][^>"]*'
+        r'recompiler/src/codegen_identity\.h[>"]',
+        text,
+        re.MULTILINE,
+    )
+    return bool(local_include and not old_include)
 
-    CI checks out the pinned ndsrecomp submodule, so the boundary fix exists
-    only after the build tooling applies ``0003``. Tests must validate that
-    patched tree, never a dirty local checkout that already carries the fix.
+
+def patched_runner_src(destination: Path) -> Path:
+    """Export the pinned runner sources and ensure the MIT boundary fix exists.
+
+    Older submodule revisions needed ``0003`` applied by the build tooling;
+    the current pinned revision already carries it. Accept either and always
+    test a tree with the boundary fix present.
     """
     archive = subprocess.run(
         ["git", "-C", str(NDSRECOMP), "archive", "HEAD", "runner/src"],
@@ -46,9 +64,10 @@ def patched_runner_src(destination: Path) -> Path:
         except TypeError:  # Python < 3.12
             tar.extractall(destination)
     source = destination / "runner" / "src"
-    subprocess.run(["git", "init", "-q"], cwd=destination, check=True)
-    subprocess.run(["git", "apply", str(BOUNDARY_PATCH)],
-                   cwd=destination, check=True)
+    if not has_boundary_fix(source):
+        subprocess.run(["git", "init", "-q"], cwd=destination, check=True)
+        subprocess.run(["git", "apply", str(BOUNDARY_PATCH)],
+                       cwd=destination, check=True)
     return source
 
 
@@ -129,10 +148,16 @@ class LicenseBoundaryTests(unittest.TestCase):
              "HEAD:runner/src/live_overlay.cpp"],
             check=True, capture_output=True,
         ).stdout
+        pristine = original.replace(
+            b'#include "codegen_identity.h"',
+            b'#include "../../recompiler/src/codegen_identity.h"',
+            1,
+        )
+        self.assertNotEqual(pristine, original)
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "runner" / "src").mkdir(parents=True)
-            (root / "runner" / "src" / "live_overlay.cpp").write_bytes(original)
+            (root / "runner" / "src" / "live_overlay.cpp").write_bytes(pristine)
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(
                 ["git", "apply", str(patch)], cwd=root, check=True)

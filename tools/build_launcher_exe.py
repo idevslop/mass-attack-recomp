@@ -8,10 +8,11 @@ One program does both sides of RecompLauncher: `--prepare` builds from the
 player's ROM and prints `progress ...` lines, `--play` starts the built game,
 and no arguments opens the desktop window.
 
-Windows uses Nuitka onefile: the launcher is a single `MassAttackLauncher.exe`
-with no `_internal/` folder. It unpacks once into a persistent cache under the
-user's local app data, which avoids the `%TEMP%` extraction that antivirus and
-temp cleaners used to break.
+Windows uses Nuitka standalone: `MassAttackLauncher.exe` sits in a folder with
+its Python/Tk runtime DLLs and packages, with no self-extracting onefile
+bootloader (Microsoft Defender's ML heuristic repeatedly flags the latter as
+`Trojan:Win32/Wacatac.B!ml`). The release folder copies those files beside the
+toolchain and other app data.
 
 Linux and macOS keep PyInstaller; the release scripts do not need Nuitka there.
 """
@@ -120,6 +121,8 @@ def build_windows_nuitka(version: str, version_file: Path) -> Path:
     for stale in (
         DIST / "MassAttackLauncher",
         DIST / "MassAttackLauncher.exe",
+        DIST / "MassAttackLauncher.dist",
+        DIST / "launcher_main.dist",
         DIST / "KirbyLauncher",
         DIST / "KirbyLauncher.exe",
     ):
@@ -137,7 +140,7 @@ def build_windows_nuitka(version: str, version_file: Path) -> Path:
         sys.executable,
         "-m",
         "nuitka",
-        "--mode=onefile",
+        "--mode=standalone",
         "--assume-yes-for-downloads",
         "--enable-plugin=tk-inter",
         "--windows-console-mode=disable",
@@ -148,8 +151,6 @@ def build_windows_nuitka(version: str, version_file: Path) -> Path:
         f"--product-version={numeric}",
         "--file-description=Mass Attack Recomp Launcher",
         "--copyright=MIT License",
-        "--onefile-tempdir-spec={CACHE_DIR}/{COMPANY}/{PRODUCT}/{VERSION}",
-        "--onefile-cache-mode=cached",
         f"--output-dir={DIST}",
         "--output-filename=MassAttackLauncher.exe",
         "--remove-output",
@@ -174,13 +175,28 @@ def build_windows_nuitka(version: str, version_file: Path) -> Path:
     env = os.environ.copy()
     subprocess.run(command, cwd=ROOT, check=True, env=env)
 
-    launcher = DIST / LAUNCHER_NAME
-    if not launcher.is_file():
-        raise SystemExit(f"Nuitka did not create {launcher}")
+    # Nuitka names the standalone folder after the entry script and puts the
+    # requested executable name inside it. Rename it to the stable layout that
+    # package_release.py copies into the release root.
+    produced_dir = None
+    for candidate in (
+        DIST / "launcher_main.dist",
+        DIST / "MassAttackLauncher.dist",
+    ):
+        if (candidate / LAUNCHER_NAME).is_file():
+            produced_dir = candidate
+            break
+    if produced_dir is None:
+        raise SystemExit(f"Nuitka did not create {DIST / 'launcher_main.dist'}")
+    launcher_dir = DIST / "MassAttackLauncher"
+    if launcher_dir.exists():
+        shutil.rmtree(launcher_dir, ignore_errors=True)
+    produced_dir.rename(launcher_dir)
+    launcher = launcher_dir / LAUNCHER_NAME
     # `--remove-output` normally handles these, but a failed/interrupted build
     # can leave the main-module folders behind.
     for stem in ("MassAttackLauncher", "KirbyLauncher", "launcher_main"):
-        for suffix in (".build", ".dist", ".onefile-build"):
+        for suffix in (".build", ".onefile-build"):
             leftover = DIST / f"{stem}{suffix}"
             if leftover.is_dir():
                 shutil.rmtree(leftover, ignore_errors=True)

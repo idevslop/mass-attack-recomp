@@ -1,7 +1,8 @@
 # Optional: package tools/launcher.py as MassAttackLauncher.exe.
-# Windows uses Nuitka onefile with a persistent unpack cache. Linux and macOS
-# still use PyInstaller. Pin both: the packaging layouts have changed between
-# releases, and a surprise upgrade should not silently change them.
+# Windows uses Nuitka standalone (no self-extracting onefile bootloader, which
+# triggers Defender's Wacatac.B!ml heuristic). Linux and macOS still use
+# PyInstaller. Pin both: the packaging layouts have changed between releases,
+# and a surprise upgrade should not silently change them.
 nuitka==4.4.1; sys_platform == "win32"
 zstandard==0.26.0; sys_platform == "win32" and python_version >= "3.11"
 zstandard==0.25.0; sys_platform == "win32" and python_version < "3.11"

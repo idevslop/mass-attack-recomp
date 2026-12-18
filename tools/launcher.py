@@ -26,10 +26,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
-# A frozen build (PyInstaller or Nuitka) extracts its modules into a temporary
-# directory. Keep the install root (and therefore work/, saves and
-# launcher-settings.json) next to the executable instead, so those survive the
-# process.
+# A frozen build (PyInstaller or Nuitka) keeps its modules beside the executable
+# or in an extraction directory. Keep the install root (and therefore work/,
+# saves and launcher-settings.json) next to the executable instead, so those
+# survive the process.
 _COMPILED = globals().get("__compiled__")
 _PYINSTALLER = bool(getattr(sys, "frozen", False))
 IS_FROZEN = _PYINSTALLER or _COMPILED is not None
@@ -39,7 +39,7 @@ def executable_file() -> Path:
     if _PYINSTALLER:
         return Path(sys.executable).resolve()
     if IS_FROZEN:
-        # Nuitka rewrites sys.argv[0] to the original onefile path.
+        # Nuitka rewrites sys.argv[0] to the launcher executable path.
         return Path(sys.argv[0]).resolve()
     return Path(__file__).resolve()
 
@@ -47,9 +47,10 @@ def executable_file() -> Path:
 def _frozen_root() -> Path:
     if _PYINSTALLER:
         return Path(sys.executable).resolve().parent
-    containing = getattr(_COMPILED, "containing_dir", None)
-    if containing:
-        return Path(containing).resolve()
+    # Nuitka standalone reports containing_dir as the parent of the folder that
+    # holds the executable (the build's .dist parent), which breaks when the
+    # release copies those files into the release root. argv[0] is the actual
+    # launcher path for both Nuitka standalone and onefile builds.
     return Path(sys.argv[0]).resolve().parent
 
 

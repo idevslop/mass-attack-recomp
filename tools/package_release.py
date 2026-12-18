@@ -375,10 +375,11 @@ def main(argv: list[str] | None = None) -> int:
     launcher_dir = DIST / "MassAttackLauncher"
     launcher_file = DIST / RUNNER_NAME
     if IS_WINDOWS and launcher_file.is_file():
-        # Nuitka onefile: a single exe with no _internal/ folder.
+        # Legacy Nuitka onefile build: keep supporting an existing single exe.
         shutil.copy2(launcher_file, out / launcher_file.name)
     elif (launcher_dir / RUNNER_NAME).is_file():
-        # PyInstaller --onedir on Linux/macOS: exe plus _internal/.
+        # Nuitka standalone on Windows and PyInstaller --onedir on Linux:
+        # copy the launcher exe and its runtime files into the release root.
         copy_tree(launcher_dir, out)
     elif launcher_file.is_file():
         # One-file launcher from an older script.
